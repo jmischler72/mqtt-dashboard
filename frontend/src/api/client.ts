@@ -8,6 +8,9 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     ...options,
   });
   if (!res.ok) {
+    if (res.status === 401 && !path.startsWith("/api/auth/")) {
+      window.dispatchEvent(new CustomEvent("mqtt:unauthorized"));
+    }
     const text = await res.text();
     throw new Error(text || `HTTP ${res.status}`);
   }
@@ -126,4 +129,19 @@ export const api = {
     }
     return res.json() as Promise<{ name: string; url: string }>;
   },
+  login: (username: string, password: string) =>
+    request<{ success: boolean; username: string }>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    }),
+  logout: () =>
+    request<{ success: boolean }>("/api/auth/logout", {
+      method: "POST",
+    }),
+  getAuthStatus: () =>
+    request<{
+      auth_enabled: boolean;
+      authenticated: boolean;
+      username: string | null;
+    }>("/api/auth/status"),
 };

@@ -277,3 +277,106 @@ enabled = true
 	})
 }
 
+func TestLoadRuntimeConfig_AuthAndMCPToken(t *testing.T) {
+	t.Run("defaults when auth unset", func(t *testing.T) {
+		t.Setenv("MQTT_DASHBOARD_CONFIG", "")
+		t.Setenv("MQTT_DASHBOARD_AUTH_USERNAME", "")
+		t.Setenv("MQTT_DASHBOARD_AUTH_PASSWORD", "")
+		t.Setenv("MQTT_DASHBOARD_AUTH_SESSION_DURATION", "")
+		t.Setenv("MQTT_DASHBOARD_MCP_TOKEN", "")
+
+		cfg, err := LoadRuntimeConfig()
+		if err != nil {
+			t.Fatalf("LoadRuntimeConfig: %v", err)
+		}
+		if cfg.AuthEnabled() {
+			t.Errorf("expected AuthEnabled to be false, got true")
+		}
+		if cfg.EffectiveMCPToken() != "" {
+			t.Errorf("expected EffectiveMCPToken to be empty, got %q", cfg.EffectiveMCPToken())
+		}
+	})
+
+	t.Run("auth enabled via env with default username", func(t *testing.T) {
+		t.Setenv("MQTT_DASHBOARD_CONFIG", "")
+		t.Setenv("MQTT_DASHBOARD_AUTH_USERNAME", "")
+		t.Setenv("MQTT_DASHBOARD_AUTH_PASSWORD", "secret123")
+		t.Setenv("MQTT_DASHBOARD_AUTH_SESSION_DURATION", "24h")
+		t.Setenv("MQTT_DASHBOARD_MCP_TOKEN", "")
+
+		cfg, err := LoadRuntimeConfig()
+		if err != nil {
+			t.Fatalf("LoadRuntimeConfig: %v", err)
+		}
+		if !cfg.AuthEnabled() {
+			t.Errorf("expected AuthEnabled to be true")
+		}
+		if cfg.AuthUsername != "admin" {
+			t.Errorf("expected AuthUsername to default to 'admin', got %q", cfg.AuthUsername)
+		}
+		if cfg.AuthPassword != "secret123" {
+			t.Errorf("expected AuthPassword 'secret123', got %q", cfg.AuthPassword)
+		}
+		// When MCP token is unset in env, EffectiveMCPToken is empty so app uses DB token
+		if cfg.EffectiveMCPToken() != "" {
+			t.Errorf("expected EffectiveMCPToken to be empty, got %q", cfg.EffectiveMCPToken())
+		}
+	})
+
+	t.Run("explicit MCP token via env", func(t *testing.T) {
+		t.Setenv("MQTT_DASHBOARD_CONFIG", "")
+		t.Setenv("MQTT_DASHBOARD_AUTH_USERNAME", "customadmin")
+		t.Setenv("MQTT_DASHBOARD_AUTH_PASSWORD", "secret123")
+		t.Setenv("MQTT_DASHBOARD_MCP_TOKEN", "mcptoken456")
+
+		cfg, err := LoadRuntimeConfig()
+		if err != nil {
+			t.Fatalf("LoadRuntimeConfig: %v", err)
+		}
+		if cfg.AuthUsername != "customadmin" {
+			t.Errorf("expected AuthUsername 'customadmin', got %q", cfg.AuthUsername)
+		}
+		if cfg.EffectiveMCPToken() != "mcptoken456" {
+			t.Errorf("expected EffectiveMCPToken 'mcptoken456', got %q", cfg.EffectiveMCPToken())
+		}
+	})
+
+	t.Run("auth configured via TOML", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "auth-config.toml")
+		contents := `[auth]
+username = "tomluser"
+password = "tomlpassword"
+session_duration = "48h"
+
+[mcp]
+token = "tomlmcp"
+`
+		if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("MQTT_DASHBOARD_CONFIG", path)
+		t.Setenv("MQTT_DASHBOARD_AUTH_USERNAME", "")
+		t.Setenv("MQTT_DASHBOARD_AUTH_PASSWORD", "")
+		t.Setenv("MQTT_DASHBOARD_AUTH_SESSION_DURATION", "")
+		t.Setenv("MQTT_DASHBOARD_MCP_TOKEN", "")
+
+		cfg, err := LoadRuntimeConfig()
+		if err != nil {
+			t.Fatalf("LoadRuntimeConfig: %v", err)
+		}
+		if !cfg.AuthEnabled() {
+			t.Errorf("expected AuthEnabled to be true from TOML")
+		}
+		if cfg.AuthUsername != "tomluser" {
+			t.Errorf("expected AuthUsername 'tomluser', got %q", cfg.AuthUsername)
+		}
+		if cfg.AuthPassword != "tomlpassword" {
+			t.Errorf("expected AuthPassword 'tomlpassword', got %q", cfg.AuthPassword)
+		}
+		if cfg.EffectiveMCPToken() != "tomlmcp" {
+			t.Errorf("expected EffectiveMCPToken 'tomlmcp', got %q", cfg.EffectiveMCPToken())
+		}
+	})
+}
+
+

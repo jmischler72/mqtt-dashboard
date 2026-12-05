@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/pelletier/go-toml/v2"
 )
@@ -16,13 +17,28 @@ import (
 // this order: built-in defaults, optional TOML file, then environment
 // variables. The defaults preserve the application's historical behaviour.
 type RuntimeConfig struct {
-	HTTPAddr       string
-	BasePath       string
-	DataDir        string
-	SeedConfigFile string
-	LogLevel       string
-	DemoMode       bool
-	MCPEnabled     bool
+	HTTPAddr            string
+	BasePath            string
+	DataDir             string
+	SeedConfigFile      string
+	LogLevel            string
+	DemoMode            bool
+	MCPEnabled          bool
+	AuthUsername        string
+	AuthPassword        string
+	AuthSessionDuration time.Duration
+	MCPToken            string
+}
+
+// AuthEnabled returns true if web authentication is configured.
+func (c *RuntimeConfig) AuthEnabled() bool {
+	return c.AuthPassword != ""
+}
+
+// EffectiveMCPToken returns the token explicitly configured for MCP authentication,
+// or empty if the application should use/generate a persistent database token.
+func (c *RuntimeConfig) EffectiveMCPToken() string {
+	return c.MCPToken
 }
 
 type runtimeConfigFile struct {
@@ -41,8 +57,14 @@ type runtimeConfigFile struct {
 		File string `toml:"file"`
 	} `toml:"seed"`
 	MCP struct {
-		Enabled *bool `toml:"enabled"`
+		Enabled *bool  `toml:"enabled"`
+		Token   string `toml:"token"`
 	} `toml:"mcp"`
+	Auth struct {
+		Username        string `toml:"username"`
+		Password        string `toml:"password"`
+		SessionDuration string `toml:"session_duration"`
+	} `toml:"auth"`
 }
 
 // LoadRuntimeConfig resolves process configuration. MQTT_DASHBOARD_CONFIG, if
@@ -50,10 +72,11 @@ type runtimeConfigFile struct {
 // silently ignored because that can expose the service unexpectedly.
 func LoadRuntimeConfig() (RuntimeConfig, error) {
 	cfg := RuntimeConfig{
-		HTTPAddr: ":8080",
-		BasePath: "/",
-		DataDir:  "./data",
-		LogLevel: "info",
+		HTTPAddr:            ":8080",
+		BasePath:            "/",
+		DataDir:             "./data",
+		LogLevel:            "info",
+		AuthSessionDuration: 7 * 24 * time.Hour,
 	}
 
 	if file := os.Getenv("MQTT_DASHBOARD_CONFIG"); file != "" {
@@ -101,6 +124,20 @@ func applyRuntimeFile(cfg *RuntimeConfig, fromFile runtimeConfigFile, tomlPath s
 	if fromFile.MCP.Enabled != nil {
 		cfg.MCPEnabled = *fromFile.MCP.Enabled
 	}
+	if fromFile.MCP.Token != "" {
+		cfg.MCPToken = fromFile.MCP.Token
+	}
+	if fromFile.Auth.Username != "" {
+		cfg.AuthUsername = fromFile.Auth.Username
+	}
+	if fromFile.Auth.Password != "" {
+		cfg.AuthPassword = fromFile.Auth.Password
+	}
+	if fromFile.Auth.SessionDuration != "" {
+		if d, err := time.ParseDuration(fromFile.Auth.SessionDuration); err == nil && d > 0 {
+			cfg.AuthSessionDuration = d
+		}
+	}
 }
 
 func applyEnv(cfg *RuntimeConfig) {
@@ -135,6 +172,20 @@ func applyEnv(cfg *RuntimeConfig) {
 			cfg.MCPEnabled = b
 		}
 	}
+	if value := os.Getenv("MQTT_DASHBOARD_AUTH_USERNAME"); value != "" {
+		cfg.AuthUsername = value
+	}
+	if value := os.Getenv("MQTT_DASHBOARD_AUTH_PASSWORD"); value != "" {
+		cfg.AuthPassword = value
+	}
+	if value := os.Getenv("MQTT_DASHBOARD_AUTH_SESSION_DURATION"); value != "" {
+		if d, err := time.ParseDuration(value); err == nil && d > 0 {
+			cfg.AuthSessionDuration = d
+		}
+	}
+	if value := os.Getenv("MQTT_DASHBOARD_MCP_TOKEN"); value != "" {
+		cfg.MCPToken = value
+	}
 }
 
 func validateRuntimeConfig(cfg *RuntimeConfig) error {
@@ -149,6 +200,14 @@ func validateRuntimeConfig(cfg *RuntimeConfig) error {
 		return err
 	}
 	cfg.BasePath = basePath
+
+	if cfg.AuthEnabled() && cfg.AuthUsername == "" {
+		cfg.AuthUsername = "admin"
+	}
+	if cfg.AuthSessionDuration <= 0 {
+		cfg.AuthSessionDuration = 7 * 24 * time.Hour
+	}
+
 	return nil
 }
 

@@ -23,7 +23,11 @@ import {
   MdCheck,
   MdContentCopy,
   MdFileUpload,
+  MdKey,
+  MdRefresh,
   MdSettings,
+  MdVisibility,
+  MdVisibilityOff,
 } from "react-icons/md";
 import { RiRobot2Line, RiServerLine } from "react-icons/ri";
 
@@ -231,6 +235,9 @@ export default function ConfigPage() {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [mcpEnabled, setMcpEnabled] = useState(false);
   const [mcpSaving, setMcpSaving] = useState(false);
+  const [mcpToken, setMcpToken] = useState("");
+  const [showMcpToken, setShowMcpToken] = useState(false);
+  const [regeneratingMcpToken, setRegeneratingMcpToken] = useState(false);
   const [copiedMcpKey, setCopiedMcpKey] = useState<string | null>(null);
 
   const requestedBrokerId = searchParams.get("broker");
@@ -318,6 +325,7 @@ export default function ConfigPage() {
         retention_period_hours: number;
         save_sys_topics: boolean;
         mcp_enabled?: boolean;
+        mcp_token?: string;
       }>("/api/settings")
       .then((s) => {
         const h = s.retention_period_hours;
@@ -330,6 +338,9 @@ export default function ConfigPage() {
         }
         setShowSysTopics(Boolean(s.save_sys_topics));
         setMcpEnabled(Boolean(s.mcp_enabled));
+        if (s.mcp_token) {
+          setMcpToken(s.mcp_token);
+        }
       })
       .catch((error) => {
         void error;
@@ -354,31 +365,53 @@ export default function ConfigPage() {
     }
   };
 
+  const handleRegenerateMcpToken = async () => {
+    setRegeneratingMcpToken(true);
+    try {
+      const res = await api.post<{ mcp_token: string }>(
+        "/api/settings/mcp-token/regenerate",
+        {},
+      );
+      setMcpToken(res.mcp_token);
+      showToast("MCP token regenerated");
+    } catch (error) {
+      showToast(getErrorMessage(error), false);
+    } finally {
+      setRegeneratingMcpToken(false);
+    }
+  };
+
   const mcpEndpointUrl =
     typeof window !== "undefined"
       ? `${window.location.origin}${appPath("/mcp")}`
       : "";
 
-  const mcpPromptText = useMemo(
-    () => `Add the MQTT Dashboard MCP server to your config: ${mcpEndpointUrl}`,
-    [mcpEndpointUrl],
-  );
+  const mcpPromptText = useMemo(() => {
+    if (mcpToken) {
+      return `Add the MQTT Dashboard MCP server to your config: ${mcpEndpointUrl} (Bearer Token: ${mcpToken})`;
+    }
+    return `Add the MQTT Dashboard MCP server to your config: ${mcpEndpointUrl}`;
+  }, [mcpEndpointUrl, mcpToken]);
 
-  const mcpConfigSnippet = useMemo(
-    () =>
-      JSON.stringify(
-        {
-          mcpServers: {
-            "mqtt-dashboard": {
-              url: mcpEndpointUrl,
-            },
-          },
+  const mcpConfigSnippet = useMemo(() => {
+    const serverConfig: Record<string, unknown> = {
+      url: mcpEndpointUrl,
+    };
+    if (mcpToken) {
+      serverConfig.headers = {
+        Authorization: `Bearer ${mcpToken}`,
+      };
+    }
+    return JSON.stringify(
+      {
+        mcpServers: {
+          "mqtt-dashboard": serverConfig,
         },
-        null,
-        2,
-      ),
-    [mcpEndpointUrl],
-  );
+      },
+      null,
+      2,
+    );
+  }, [mcpEndpointUrl, mcpToken]);
 
   const handleCopyMcpText = (key: string, text: string) => {
     if (!text) return;
@@ -1193,6 +1226,83 @@ export default function ConfigPage() {
                         Endpoints & Client Config
                       </summary>
                       <div className="collapse-content flex flex-col gap-4 pt-1">
+                        {/* Bearer Token */}
+                        <div className="border border-base-300 rounded-lg overflow-hidden">
+                          <div className="bg-base-200/70 px-4 py-2.5 flex items-center justify-between border-b border-base-300">
+                            <div className="flex items-center gap-1.5">
+                              <MdKey className="text-sm text-base-content/60" />
+                              <span className="font-mono text-xs text-base-content/70 font-medium">
+                                Bearer Token
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-xs h-7 px-2 gap-1 font-normal text-xs tooltip tooltip-left"
+                                disabled={!mcpEnabled || regeneratingMcpToken}
+                                data-tip="Generate new token"
+                                onClick={handleRegenerateMcpToken}
+                              >
+                                <MdRefresh
+                                  className={`text-xs ${
+                                    regeneratingMcpToken ? "animate-spin" : ""
+                                  }`}
+                                />
+                                <span className="hidden sm:inline">
+                                  Regenerate
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-xs h-7 px-2.5 gap-1.5 font-normal text-xs tooltip tooltip-left"
+                                disabled={!mcpEnabled || !mcpToken}
+                                data-tip={
+                                  copiedMcpKey === "token"
+                                    ? "Copied!"
+                                    : "Copy Token"
+                                }
+                                onClick={() =>
+                                  handleCopyMcpText("token", mcpToken)
+                                }
+                              >
+                                {copiedMcpKey === "token" ? (
+                                  <MdCheck className="text-xs text-success" />
+                                ) : (
+                                  <MdContentCopy className="text-xs" />
+                                )}
+                                <span>
+                                  {copiedMcpKey === "token" ? "Copied" : "Copy"}
+                                </span>
+                              </button>
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between px-4 py-3 bg-base-100 gap-2">
+                            <code className="font-mono text-xs text-base-content/80 select-all truncate flex-1">
+                              {showMcpToken
+                                ? mcpToken || "No token configured"
+                                : mcpToken
+                                  ? "••••••••••••••••••••••••••••••••"
+                                  : "No token configured"}
+                            </code>
+                            {mcpToken && (
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-xs btn-square text-base-content/50"
+                                onClick={() => setShowMcpToken((prev) => !prev)}
+                                title={
+                                  showMcpToken ? "Hide token" : "Show token"
+                                }
+                              >
+                                {showMcpToken ? (
+                                  <MdVisibilityOff className="text-sm" />
+                                ) : (
+                                  <MdVisibility className="text-sm" />
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
                         {/* Endpoints list */}
                         <div className="border border-base-300 rounded-lg divide-y divide-base-200 overflow-hidden">
                           <div className="flex items-center gap-3 px-4 py-3 bg-base-100">
@@ -1228,6 +1338,7 @@ export default function ConfigPage() {
                             </span>
                             <code className="font-mono text-xs text-base-content/60 truncate flex-1 select-all">
                               {mcpEndpointUrl}/sse
+                              {mcpToken ? `?token=${mcpToken}` : ""}
                             </code>
                             <button
                               type="button"
@@ -1240,7 +1351,7 @@ export default function ConfigPage() {
                               onClick={() =>
                                 handleCopyMcpText(
                                   "sse",
-                                  `${mcpEndpointUrl}/sse`,
+                                  `${mcpEndpointUrl}/sse${mcpToken ? `?token=${mcpToken}` : ""}`,
                                 )
                               }
                             >

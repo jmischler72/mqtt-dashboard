@@ -92,6 +92,21 @@ Add the following to your MCP client configuration file (e.g. `claude_desktop_co
 }
 ```
 
+If authentication is enabled or `MQTT_DASHBOARD_MCP_TOKEN` is set, add your bearer token header or query parameter:
+
+```json
+{
+  "mcpServers": {
+    "mqtt-dashboard": {
+      "url": "http://localhost:8080/mcp",
+      "headers": {
+        "Authorization": "Bearer your-secret-token"
+      }
+    }
+  }
+}
+```
+
 #### HTTP + SSE Transport
 ```json
 {
@@ -102,6 +117,9 @@ Add the following to your MCP client configuration file (e.g. `claude_desktop_co
   }
 }
 ```
+
+When authenticated, SSE clients can provide the token in headers or via the query string:
+`http://localhost:8080/mcp/sse?token=your-secret-token`
 
 #### Stdio Mode (Direct Binary Execution)
 ```json

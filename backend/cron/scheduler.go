@@ -258,6 +258,7 @@ func (sc *Scheduler) StartPruningJob(db *sql.DB) error {
 				retentionHours = 24
 			}
 			db.Exec(`DELETE FROM mqtt_history WHERE timestamp < DATETIME('now', '-' || ? || ' hours')`, retentionHours) //nolint
+			db.Exec(`DELETE FROM auth_sessions WHERE expires_at < CURRENT_TIMESTAMP`) //nolint
 		}),
 		gocron.JobOption(gocron.WithStartImmediately()),
 		gocron.WithTags("pruning"),

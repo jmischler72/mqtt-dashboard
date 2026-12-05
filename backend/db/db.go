@@ -104,6 +104,15 @@ func migrate(db *sql.DB) error {
 		);
 
 		CREATE INDEX IF NOT EXISTS idx_mqtt_history_broker_topic_time ON mqtt_history(broker_id, topic, timestamp);
+
+		CREATE TABLE IF NOT EXISTS auth_sessions (
+			token TEXT PRIMARY KEY,
+			username TEXT NOT NULL,
+			expires_at DATETIME NOT NULL,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+
+		CREATE INDEX IF NOT EXISTS idx_auth_sessions_expires_at ON auth_sessions(expires_at);
 	`); err != nil {
 		return err
 	}
@@ -114,6 +123,10 @@ func migrate(db *sql.DB) error {
 
 	if _, err := db.Exec(`ALTER TABLE app_settings ADD COLUMN mcp_enabled BOOLEAN NOT NULL DEFAULT 0`); err != nil && !isDuplicateColumnErr(err) {
 		return fmt.Errorf("migrate app_settings add mcp_enabled: %w", err)
+	}
+
+	if _, err := db.Exec(`ALTER TABLE app_settings ADD COLUMN mcp_token TEXT NOT NULL DEFAULT ''`); err != nil && !isDuplicateColumnErr(err) {
+		return fmt.Errorf("migrate app_settings add mcp_token: %w", err)
 	}
 
 	// Add qos/retained/source_panel_id columns to mqtt_history for existing databases.
