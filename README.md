@@ -40,7 +40,7 @@ Existing tools are either **purely ephemeral topic viewers** (where configuratio
 - 🤖 **AI-Powered via MCP**: Built-in Model Context Protocol server. Connect Claude Desktop, Cursor, or Antigravity to inspect live broker telemetry, deduce payload schemas, and generate complete dashboards in seconds.
 - 🔄 **Bidirectional Payload Shaping**: Automatically extract nested JSON fields (`telemetry.temp`), match textual stencils (`temp={value}`), or publish formatted templates with `{value}` chips.
 - ⏰ **Automated Cron Jobs**: Schedule recurring publishes or sensor polling routines directly from dashboard panels.
-- 🔒 **Production Security**: Connect to multiple brokers concurrently over plain TCP, TLS/SSL, or mutual TLS (client certificate & key).
+- 🔒 **Production Security**: Optional built-in web authentication (login page & session cookies) and MCP token protection for public or shared instances, plus multi-broker TCP, TLS/SSL, and mutual TLS (mTLS).
 - 📦 **Zero-Config Deployment**: Single self-contained Go binary with embedded SQLite and React UI. No external database or Redis needed.
 
 > 🚀 **[Try the Live Demo without installing](https://mqtt-dashboard.apps.joff.sh)**
@@ -78,6 +78,8 @@ No Docker or Node.js required. Download the single executable for your platform 
 Open **[http://localhost:8080](http://localhost:8080)** and start building!
 
 ---
+
+> 🔐 **Exposing publicly?** Pass `-e MQTT_DASHBOARD_AUTH_PASSWORD=your-secret` (and optionally `-e MQTT_DASHBOARD_AUTH_USERNAME=admin`) to protect the web UI, APIs, WebSockets, and MCP endpoint behind a login page. See [Web Authentication](docs/configuration.md#web-authentication--public-exposure) for details.
 
 > 🛠️ **More Deployment & Developer Options:**
 >
@@ -129,7 +131,7 @@ MQTT Dashboard features a built-in **[Model Context Protocol (MCP)](https://mode
 
 ### 🚀 Quick Setup
 
-Enable MCP via the toggle in **Settings** (`/config`), via `MQTT_DASHBOARD_MCP_ENABLED=true`, or in `config.toml` (`[mcp] enabled = true`).
+Enable MCP via the toggle in **Settings** (`/config`), via `MQTT_DASHBOARD_MCP_ENABLED=true`, or in `config.toml` (`[mcp] enabled = true`). To require token authentication, set `MQTT_DASHBOARD_MCP_TOKEN` (when web authentication is enabled, `MQTT_DASHBOARD_AUTH_PASSWORD` is enforced automatically).
 
 Then add the server to your MCP client config (e.g. `claude_desktop_config.json`, `.cursor/mcp.json`):
 
@@ -142,6 +144,8 @@ Then add the server to your MCP client config (e.g. `claude_desktop_config.json`
   }
 }
 ```
+
+*(If token or web authentication is enabled, include `"headers": { "Authorization": "Bearer <token>" }`.)*
 
 👉 **Read the complete [MCP Server & AI Guide](docs/mcp-server.md)** for detailed client setup recipes, the 10 exposed tools reference, and stdio workflows.
 
@@ -185,7 +189,7 @@ Deep-dive architecture and development guides are available in the [`docs/`](doc
 - 🤖 **[MCP Server & AI Integration Guide](docs/mcp-server.md)** — Model Context Protocol endpoints, tool reference, AI workflows, and client configuration.
 - 📘 **[Payload Shaping & Template Guide](docs/payload-shaping.md)** — Dynamic value extraction, loose JSON parsing, and device examples (Zigbee2MQTT, Tasmota, Shelly).
 - 🛠️ **[Panel Architecture & Developer Guide](docs/panel-development-guide.md)** — Anatomy of `PanelDefinition`, UI primitives, validation rules, and step-by-step panel creation tutorial.
-- ⚙️ **[Configuration & Seeding Guide](docs/configuration.md)** — Two-tier runtime configuration (env vars, TOML), declarative `seed.json` schema, and GitOps provisioning.
+- ⚙️ **[Configuration & Seeding Guide](docs/configuration.md)** — Two-tier runtime configuration (env vars, TOML), web authentication, declarative `seed.json` schema, and GitOps provisioning.
 - 🚀 **[Native & Reverse-Proxy Deployment Guide](docs/systemd-apache-deployment.md)** — Systemd service configuration, reverse proxy setup (Apache/Nginx), and sub-path routing.
 - ⏰ **[Automations & Cron Engine](docs/automations-and-scheduler.md)** — In-memory scheduling with `gocron v2`, origin attribution, toggle APIs, and retention pruning.
 - 🔌 **[WebSocket Protocol Specification](docs/websocket-protocol.md)** — Wire protocol frames, topic subscription multiplexing, and client backpressure.
