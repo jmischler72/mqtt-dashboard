@@ -6,10 +6,12 @@ import {
   MdAdd,
   MdKeyboardArrowUp,
   MdCheck,
+  MdLogout,
 } from "react-icons/md";
 import { RiCloseLine, RiExternalLinkLine, RiServerLine } from "react-icons/ri";
 import DashboardSelector, { type Dashboard } from "./DashboardSelector";
 import { useBrokerStatuses, type BrokerStatus } from "../hooks/useBrokers";
+import { useAuth } from "../context/useAuth";
 // Injected by docker/dev/docker-compose-dev.yml, one per worktree
 const worktreeSlug = import.meta.env.VITE_WORKTREE_SLUG;
 
@@ -69,6 +71,7 @@ const statusDot: Record<string, string> = {
 export default function Layout() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { authEnabled, authenticated, username, logout } = useAuth();
   const brokerStatuses = useBrokerStatuses();
   const [showCredits, setShowCredits] = useState(false);
   const [editMode, setEditMode] = useState(false);
@@ -726,6 +729,26 @@ export default function Layout() {
                 </div>
               )}
             </div>
+
+            {authEnabled && authenticated && (
+              <>
+                <div
+                  aria-hidden="true"
+                  className="hidden sm:block h-6 w-px bg-base-300 mx-1"
+                />
+                <button
+                  className="btn btn-ghost btn-sm btn-square text-base-content/70 hover:text-error"
+                  onClick={async () => {
+                    await logout();
+                    navigate("/login");
+                  }}
+                  title={username ? `Sign out (${username})` : "Sign out"}
+                  aria-label="Sign out"
+                >
+                  <MdLogout className="text-base" />
+                </button>
+              </>
+            )}
           </div>
         </nav>
 

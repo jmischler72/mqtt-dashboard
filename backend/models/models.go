@@ -82,9 +82,10 @@ type PanelPosition struct {
 }
 
 type AppSettings struct {
-	RetentionPeriodHours int  `json:"retention_period_hours"`
-	SaveSysTopics        bool `json:"save_sys_topics"`
-	MCPEnabled           bool `json:"mcp_enabled"`
+	RetentionPeriodHours int    `json:"retention_period_hours"`
+	SaveSysTopics        bool   `json:"save_sys_topics"`
+	MCPEnabled           bool   `json:"mcp_enabled"`
+	MCPToken             string `json:"mcp_token,omitempty"`
 }
 
 type MQTTHistoryRecord struct {

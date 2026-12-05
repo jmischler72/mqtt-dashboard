@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,6 +26,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/httplog/v3"
@@ -137,26 +140,45 @@ func main() {
 		}
 	}
 
-	isLogDebug := strings.EqualFold(runtimeConfig.LogLevel, "debug")
-	r := buildRouter(database, registry, scheduler, logicEngine, wsHub, runtimeConfig.DataDir, frontendFS, runtimeConfig.BasePath, runtimeConfig.DemoMode, isLogDebug, runtimeConfig.MCPEnabled)
+	r := buildRouter(database, registry, scheduler, logicEngine, wsHub, runtimeConfig.DataDir, frontendFS, runtimeConfig.BasePath, runtimeConfig)
 
 	serverURL := formatServerURL(runtimeConfig.HTTPAddr, runtimeConfig.BasePath)
-	printBanner(os.Stderr, version, serverURL, runtimeConfig.DataDir, runtimeConfig.DemoMode, runtimeConfig.MCPEnabled)
-	slog.Info("server starting", "version", version, "url", serverURL, "addr", runtimeConfig.HTTPAddr, "data_dir", runtimeConfig.DataDir, "demo_mode", runtimeConfig.DemoMode, "mcp_enabled", runtimeConfig.MCPEnabled)
+	printBanner(os.Stderr, version, serverURL, runtimeConfig.DataDir, runtimeConfig.DemoMode, runtimeConfig.MCPEnabled, runtimeConfig.AuthEnabled(), runtimeConfig.AuthUsername)
+	slog.Info("server starting", "version", version, "url", serverURL, "addr", runtimeConfig.HTTPAddr, "data_dir", runtimeConfig.DataDir, "demo_mode", runtimeConfig.DemoMode, "mcp_enabled", runtimeConfig.MCPEnabled, "auth_enabled", runtimeConfig.AuthEnabled())
 	if err := http.ListenAndServe(runtimeConfig.HTTPAddr, r); err != nil {
 		slog.Error("server", "err", err)
 		os.Exit(1)
 	}
 }
 
-func printBanner(w io.Writer, version, serverURL, dataDir string, demoMode bool, opts ...bool) {
-	mcpEnabled := len(opts) > 0 && opts[0]
+func printBanner(w io.Writer, version, serverURL, dataDir string, demoMode bool, opts ...any) {
+	var mcpEnabled bool
+	var authEnabled bool
+	var authUsername string
+	if len(opts) > 0 {
+		if b, ok := opts[0].(bool); ok {
+			mcpEnabled = b
+		}
+	}
+	if len(opts) > 1 {
+		if b, ok := opts[1].(bool); ok {
+			authEnabled = b
+		}
+	}
+	if len(opts) > 2 {
+		if s, ok := opts[2].(string); ok {
+			authUsername = s
+		}
+	}
 	tag := ""
 	if demoMode {
 		tag = " (demo mode)"
 	}
 	fmt.Fprintf(w, "\n  MQTT Dashboard v-%s%s\n", version, tag)
 	fmt.Fprintf(w, "  ➜  URL:   %s\n", serverURL)
+	if authEnabled {
+		fmt.Fprintf(w, "  ➜  Auth:  enabled (user: %s)\n", authUsername)
+	}
 	if mcpEnabled {
 		fmt.Fprintf(w, "  ➜  MCP:   %smcp\n", serverURL)
 	}
@@ -187,10 +209,43 @@ func formatServerURL(addr, basePath string) string {
 	return fmt.Sprintf("http://%s:%s%s", host, port, base)
 }
 
-func buildRouter(database *sql.DB, registry *mqttclient.BrokerRegistry, scheduler *cron.Scheduler, logicEngine logic.LogicEngine, wsHub *ws.Hub, dataDir string, frontendFS fs.FS, basePath string, opts ...bool) http.Handler {
-	isDemo := len(opts) > 0 && opts[0]
-	logRequests := len(opts) > 1 && opts[1]
-	mcpEnabled := len(opts) > 2 && opts[2]
+func buildRouter(database *sql.DB, registry *mqttclient.BrokerRegistry, scheduler *cron.Scheduler, logicEngine logic.LogicEngine, wsHub *ws.Hub, dataDir string, frontendFS fs.FS, basePath string, opts ...any) http.Handler {
+	var (
+		isDemo       bool
+		logRequests  bool
+		mcpEnabled   bool
+		authUsername string
+		authPassword string
+		authDuration time.Duration
+		mcpToken     string
+	)
+
+	if len(opts) > 0 {
+		if cfg, ok := opts[0].(config.RuntimeConfig); ok {
+			isDemo = cfg.DemoMode
+			logRequests = strings.EqualFold(cfg.LogLevel, "debug")
+			mcpEnabled = cfg.MCPEnabled
+			authUsername = cfg.AuthUsername
+			authPassword = cfg.AuthPassword
+			authDuration = cfg.AuthSessionDuration
+			mcpToken = cfg.EffectiveMCPToken()
+		} else {
+			if b, ok := opts[0].(bool); ok {
+				isDemo = b
+			}
+			if len(opts) > 1 {
+				if b, ok := opts[1].(bool); ok {
+					logRequests = b
+				}
+			}
+			if len(opts) > 2 {
+				if b, ok := opts[2].(bool); ok {
+					mcpEnabled = b
+				}
+			}
+		}
+	}
+
 	// --- Init handlers ---
 	brokerH := handlers.NewBrokerHandler(database, registry)
 	layoutH := handlers.NewLayoutHandler(database, scheduler)
@@ -237,101 +292,137 @@ func buildRouter(database *sql.DB, registry *mqttclient.BrokerRegistry, schedule
 		isMCPActive = true
 	}
 
+	// Ensure an MCP token exists in DB if none exists
+	var dbMcpToken string
+	_ = database.QueryRow(`SELECT COALESCE(mcp_token, '') FROM app_settings WHERE id = 1`).Scan(&dbMcpToken)
+	if dbMcpToken == "" {
+		tokenBytes := make([]byte, 24)
+		if _, err := rand.Read(tokenBytes); err == nil {
+			dbMcpToken = "mcp_" + hex.EncodeToString(tokenBytes)
+			_, _ = database.Exec(`UPDATE app_settings SET mcp_token = ? WHERE id = 1`, dbMcpToken)
+		}
+	}
+
+	isFixedMCPToken := mcpToken != ""
+	if mcpToken == "" {
+		mcpToken = dbMcpToken
+	}
+
 	mcpServer := mcp.NewServer(database, registry, scheduler, logicEngine, wsHub, version, basePath)
 	mcpServer.SetEnabled(isMCPActive)
+	if mcpToken != "" {
+		mcpServer.SetToken(mcpToken)
+	}
 	mcpServer.MountRoutes(app)
 	settingsH.SetMCPStateSetter(mcpServer)
+	settingsH.SetMCPTokenManager(mcpServer, isFixedMCPToken)
 	if isDemo {
 		demo.SetMCPStateSetter(mcpServer)
 	}
 
-	// Health
+	authH := handlers.NewAuthHandler(database, authUsername, authPassword, authDuration, authPassword != "", basePath)
+
+	// Public Auth endpoints
+	app.Post("/api/auth/login", authH.Login)
+	app.Post("/api/auth/logout", authH.Logout)
+	app.Get("/api/auth/status", authH.Status)
+
+	// Health (public)
 	app.Get("/api/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
-			"status":      "ok",
-			"version":     version,
-			"demo_mode":   isDemo,
-			"mcp_enabled": mcpServer.IsEnabled(),
+			"status":       "ok",
+			"version":      version,
+			"demo_mode":    isDemo,
+			"mcp_enabled":  mcpServer.IsEnabled(),
+			"auth_enabled": authPassword != "",
 		})
 	})
 
-	// Runtime config
+	// Runtime config (public)
 	app.Get("/api/config", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
-			"demo_mode":   isDemo,
-			"mcp_enabled": mcpServer.IsEnabled(),
+			"demo_mode":    isDemo,
+			"mcp_enabled":  mcpServer.IsEnabled(),
+			"auth_enabled": authPassword != "",
 		})
 	})
 
-	// Brokers
-	app.Get("/api/brokers", brokerH.ListBrokers)
-	app.Post("/api/brokers", brokerH.CreateBroker)
-	app.Get("/api/brokers/status", brokerH.GetBrokersStatus)
-	app.Put("/api/brokers/reorder", brokerH.ReorderBrokers)
-	app.Get("/api/brokers/{id}/info", brokerH.GetBrokerInfo)
-	app.Put("/api/brokers/{id}", brokerH.UpdateBroker)
-	app.Delete("/api/brokers/{id}", brokerH.DeleteBroker)
+	// Protected endpoints (require auth when authPassword is set)
+	authMiddleware := handlers.RequireAuth(database, authPassword != "")
+	app.Group(func(protected chi.Router) {
+		protected.Use(authMiddleware)
 
-	// Layouts
-	app.Get("/api/layouts", layoutH.GetLayouts)
-	app.Post("/api/layouts", layoutH.CreatePanel)
-	app.Put("/api/layouts/batch", layoutH.BatchUpdatePositions)
-	app.Post("/api/layouts/{id}/duplicate", layoutH.DuplicatePanel)
-	app.Post("/api/layouts/{id}/move", layoutH.MovePanel)
-	app.Post("/api/layouts/{id}/copy-to", layoutH.CopyPanelTo)
-	app.Put("/api/layouts/{id}", layoutH.UpdatePanel)
-	app.Delete("/api/layouts/{id}", layoutH.DeletePanel)
+		// Brokers
+		protected.Get("/api/brokers", brokerH.ListBrokers)
+		protected.Post("/api/brokers", brokerH.CreateBroker)
+		protected.Get("/api/brokers/status", brokerH.GetBrokersStatus)
+		protected.Put("/api/brokers/reorder", brokerH.ReorderBrokers)
+		protected.Get("/api/brokers/{id}/info", brokerH.GetBrokerInfo)
+		protected.Put("/api/brokers/{id}", brokerH.UpdateBroker)
+		protected.Delete("/api/brokers/{id}", brokerH.DeleteBroker)
 
-	// Dashboards
-	app.Get("/api/dashboards", dashboardH.ListDashboards)
-	app.Post("/api/dashboards", dashboardH.CreateDashboard)
-	app.Post("/api/dashboards/import", dashboardH.ImportDashboard)
-	app.Put("/api/dashboards/{id}", dashboardH.RenameDashboard)
-	app.Delete("/api/dashboards/{id}", dashboardH.DeleteDashboard)
+		// Layouts
+		protected.Get("/api/layouts", layoutH.GetLayouts)
+		protected.Post("/api/layouts", layoutH.CreatePanel)
+		protected.Put("/api/layouts/batch", layoutH.BatchUpdatePositions)
+		protected.Post("/api/layouts/{id}/duplicate", layoutH.DuplicatePanel)
+		protected.Post("/api/layouts/{id}/move", layoutH.MovePanel)
+		protected.Post("/api/layouts/{id}/copy-to", layoutH.CopyPanelTo)
+		protected.Put("/api/layouts/{id}", layoutH.UpdatePanel)
+		protected.Delete("/api/layouts/{id}", layoutH.DeletePanel)
 
-	// Publish
-	app.Post("/api/publish", publishH.Publish)
+		// Dashboards
+		protected.Get("/api/dashboards", dashboardH.ListDashboards)
+		protected.Post("/api/dashboards", dashboardH.CreateDashboard)
+		protected.Post("/api/dashboards/import", dashboardH.ImportDashboard)
+		protected.Put("/api/dashboards/{id}", dashboardH.RenameDashboard)
+		protected.Delete("/api/dashboards/{id}", dashboardH.DeleteDashboard)
 
-	// Automations (generalized)
-	app.Get("/api/automations", automationsH.ListAutomations)
-	app.Put("/api/automations/{panelId}/toggle", automationsH.ToggleAutomation)
+		// Publish
+		protected.Post("/api/publish", publishH.Publish)
 
-	// Cron
-	app.Post("/api/cron/{panelId}", cronH.UpsertCron)
-	app.Delete("/api/cron/{panelId}", cronH.DeleteCron)
-	app.Put("/api/cron/{panelId}/toggle", cronH.ToggleCron)
-	app.Get("/api/cron/{panelId}", cronH.GetCronStatus)
+		// Automations (generalized)
+		protected.Get("/api/automations", automationsH.ListAutomations)
+		protected.Put("/api/automations/{panelId}/toggle", automationsH.ToggleAutomation)
 
-	// Logic
-	app.Post("/api/logic/{panelId}", logicH.UpsertLogic)
-	app.Delete("/api/logic/{panelId}", logicH.DeleteLogic)
-	app.Put("/api/logic/{panelId}/toggle", logicH.ToggleLogic)
-	app.Get("/api/logic/{panelId}", logicH.GetLogicStatus)
+		// Cron
+		protected.Post("/api/cron/{panelId}", cronH.UpsertCron)
+		protected.Delete("/api/cron/{panelId}", cronH.DeleteCron)
+		protected.Put("/api/cron/{panelId}/toggle", cronH.ToggleCron)
+		protected.Get("/api/cron/{panelId}", cronH.GetCronStatus)
 
-	// Settings
-	app.Get("/api/settings", settingsH.GetSettings)
-	app.Put("/api/settings", settingsH.UpdateSettings)
-	app.Patch("/api/settings", settingsH.PatchSettings)
+		// Logic
+		protected.Post("/api/logic/{panelId}", logicH.UpsertLogic)
+		protected.Delete("/api/logic/{panelId}", logicH.DeleteLogic)
+		protected.Put("/api/logic/{panelId}/toggle", logicH.ToggleLogic)
+		protected.Get("/api/logic/{panelId}", logicH.GetLogicStatus)
 
-	// History
-	app.Get("/api/history/size", settingsH.GetHistorySize)
-	app.Delete("/api/history", settingsH.ClearHistory)
+		// Settings
+		protected.Get("/api/settings", settingsH.GetSettings)
+		protected.Put("/api/settings", settingsH.UpdateSettings)
+		protected.Patch("/api/settings", settingsH.PatchSettings)
+		protected.Post("/api/settings/mcp-token/regenerate", settingsH.RegenerateMCPToken)
 
-	// Images (visual panels)
-	app.Post("/api/images", imageH.UploadImage)
-	app.Get("/api/images/presets", imageH.ListPresets)
-	app.Get("/api/images/{filename}", imageH.ServeImage)
-	app.Delete("/api/images/{filename}", imageH.DeleteImage)
+		// History
+		protected.Get("/api/history/size", settingsH.GetHistorySize)
+		protected.Delete("/api/history", settingsH.ClearHistory)
 
-	// Explorer
-	app.Get("/api/explorer/tree", explorerH.GetTree)
-	app.Get("/api/explorer/history", explorerH.GetHistory)
-	app.Get("/api/explorer/activity", explorerH.GetActivity)
+		// Images (visual panels)
+		protected.Post("/api/images", imageH.UploadImage)
+		protected.Get("/api/images/presets", imageH.ListPresets)
+		protected.Get("/api/images/{filename}", imageH.ServeImage)
+		protected.Delete("/api/images/{filename}", imageH.DeleteImage)
 
-	// WebSocket
-	app.Get("/ws", wsHub.ServeWS)
+		// Explorer
+		protected.Get("/api/explorer/tree", explorerH.GetTree)
+		protected.Get("/api/explorer/history", explorerH.GetHistory)
+		protected.Get("/api/explorer/activity", explorerH.GetActivity)
+
+		// WebSocket
+		protected.Get("/ws", wsHub.ServeWS)
+	})
 
 	// Static frontend (production only)
 	if frontendFS != nil {

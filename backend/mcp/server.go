@@ -3,6 +3,7 @@ package mcp
 import (
 	"bufio"
 	"context"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -35,6 +36,7 @@ type Server struct {
 	version     string
 	basePath    string
 	enabled     atomic.Bool
+	token       string
 
 	mu       sync.RWMutex
 	sessions map[string]chan []byte
@@ -93,17 +95,89 @@ func (s *Server) IsEnabled() bool {
 	return s.enabled.Load()
 }
 
+func (s *Server) SetToken(token string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.token = token
+}
+
+func (s *Server) GetToken() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.token
+}
+
+func (s *Server) verifyToken(r *http.Request) bool {
+	expected := s.GetToken()
+	if expected == "" {
+		return true
+	}
+	// Check Authorization: Bearer <token>
+	authHeader := r.Header.Get("Authorization")
+	if strings.HasPrefix(authHeader, "Bearer ") {
+		token := strings.TrimPrefix(authHeader, "Bearer ")
+		if subtle.ConstantTimeCompare([]byte(token), []byte(expected)) == 1 {
+			return true
+		}
+	}
+	// Check Mcp-Token or X-MCP-Token header
+	if mcpToken := r.Header.Get("Mcp-Token"); mcpToken != "" {
+		if subtle.ConstantTimeCompare([]byte(mcpToken), []byte(expected)) == 1 {
+			return true
+		}
+	}
+	if xMcpToken := r.Header.Get("X-MCP-Token"); xMcpToken != "" {
+		if subtle.ConstantTimeCompare([]byte(xMcpToken), []byte(expected)) == 1 {
+			return true
+		}
+	}
+	// Check query parameter ?token=<token>
+	if qToken := r.URL.Query().Get("token"); qToken != "" {
+		if subtle.ConstantTimeCompare([]byte(qToken), []byte(expected)) == 1 {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) authMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.IsEnabled() {
+			http.NotFound(w, r)
+			return
+		}
+		if !s.verifyToken(r) {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="MCP"`)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusUnauthorized)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"jsonrpc": "2.0",
+				"error": map[string]any{
+					"code":    -32000,
+					"message": "Unauthorized: valid MCP token required",
+				},
+				"id": nil,
+			})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // MountRoutes registers the MCP endpoints on the given Chi router:
 //   - POST/GET/DELETE /mcp      (MCP Streamable HTTP transport)
 //   - GET             /mcp/sse  (MCP HTTP+SSE transport stream)
 //   - POST            /mcp/messages (MCP HTTP+SSE message endpoint)
 func (s *Server) MountRoutes(r chi.Router) {
-	r.Post("/mcp", s.HandleStreamableHTTP)
-	r.Get("/mcp", s.HandleStreamableGET)
-	r.Delete("/mcp", s.HandleSessionDelete)
+	r.Group(func(mcpRouter chi.Router) {
+		mcpRouter.Use(s.authMiddleware)
+		mcpRouter.Post("/mcp", s.HandleStreamableHTTP)
+		mcpRouter.Get("/mcp", s.HandleStreamableGET)
+		mcpRouter.Delete("/mcp", s.HandleSessionDelete)
 
-	r.Get("/mcp/sse", s.HandleSSE)
-	r.Post("/mcp/messages", s.HandleSSEMessage)
+		mcpRouter.Get("/mcp/sse", s.HandleSSE)
+		mcpRouter.Post("/mcp/messages", s.HandleSSEMessage)
+	})
 }
 
 // --- JSON-RPC 2.0 Wire Types ---

@@ -39,10 +39,30 @@ Configuration values are resolved in the following priority:
 | `MQTT_DASHBOARD_SEED_FILE` | `seed.file` | _None_ | Path to `seed.json` file for pre-populating data |
 | `MQTT_DASHBOARD_DEMO_MODE` | `server.demo_mode` | `false` | Enable demo mode banner in the UI for showcase instances |
 | `MQTT_DASHBOARD_MCP_ENABLED` | `mcp.enabled` | `false` | Enable the built-in Model Context Protocol (MCP) server at `/mcp` and `/mcp/sse` (see [MCP Guide](mcp-server.md)) |
+| `MQTT_DASHBOARD_MCP_TOKEN` | `mcp.token` | _None_ | Optional secret token required for MCP requests (supports Bearer header, `Mcp-Token`, or `?token=`). Falls back to `auth.password` if auth is enabled. |
+| `MQTT_DASHBOARD_AUTH_PASSWORD` | `auth.password` | _None_ | When set, puts web dashboard and APIs behind a login page. If empty, auth is disabled. |
+| `MQTT_DASHBOARD_AUTH_USERNAME` | `auth.username` | `admin` | Admin username when web authentication is enabled |
+| `MQTT_DASHBOARD_AUTH_SESSION_DURATION` | `auth.session_duration` | `168h` | Session duration for web login cookies (e.g., `24h`, `168h`) |
 | `MQTT_DASHBOARD_CONFIG` | _N/A_ | _None_ | Path to an optional TOML configuration file |
 
 > [!NOTE]
 > `base_path` must start and end with `/` (e.g., `/mqtt-dashboard/`). When running behind a reverse proxy sub-path, ensure the reverse proxy preserves this path. See the [systemd & Reverse-Proxy Guide](systemd-apache-deployment.md) for complete Apache and systemd recipes.
+
+### Web Authentication & Public Exposure
+
+For users who expose their MQTT Dashboard instance publicly or share it on a local network, web authentication can be enabled by setting `MQTT_DASHBOARD_AUTH_PASSWORD`:
+
+```bash
+export MQTT_DASHBOARD_AUTH_USERNAME="admin"
+export MQTT_DASHBOARD_AUTH_PASSWORD="my-secure-password"
+./mqtt-dashboard
+```
+
+When enabled:
+- Unauthenticated visitors navigating to `/` or any dashboard view are redirected to `/login`.
+- REST API calls and WebSocket connections (`/ws`) require a valid session cookie.
+- `/api/health` remains unauthenticated for container and reverse proxy health checks.
+- When `MQTT_DASHBOARD_MCP_TOKEN` is unset, MCP requests also require `MQTT_DASHBOARD_AUTH_PASSWORD` as a bearer token (`Authorization: Bearer <password>` or `?token=<password>`) so the AI endpoint is not left exposed.
 
 ### TOML Configuration File (`config.toml`)
 
@@ -66,6 +86,13 @@ level = "info"
 # Optional: Model Context Protocol server for AI assistants
 # [mcp]
 # enabled = true
+# token = "secret-mcp-token"
+
+# Optional: Web authentication
+# [auth]
+# username = "admin"
+# password = "my-secure-password"
+# session_duration = "168h"
 ```
 
 To run the binary with a TOML configuration:
