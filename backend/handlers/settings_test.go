@@ -23,6 +23,7 @@ func newSettingsRouter(h *handlers.SettingsHandler) chi.Router {
 	r.Get("/api/settings/history-size", h.GetHistorySize)
 	r.Delete("/api/settings/history", h.ClearHistory)
 	r.Patch("/api/settings", h.PatchSettings)
+	r.Post("/api/settings/mcp-token/regenerate", h.RegenerateMCPToken)
 	return r
 }
 
@@ -405,4 +406,62 @@ func TestGetHistorySize_DBError(t *testing.T) {
 		t.Errorf("expected size_bytes = 0, got %d", res["size_bytes"])
 	}
 }
+
+type mockMCPManager struct {
+	token string
+}
+
+func (m *mockMCPManager) GetToken() string { return m.token }
+func (m *mockMCPManager) SetToken(t string) { m.token = t }
+
+func TestSettingsHandler_MCPTokenAndRegenerate(t *testing.T) {
+	db := setupTestDB(t)
+	h := handlers.NewSettingsHandler(db, noopRegistry{})
+	mgr := &mockMCPManager{token: "initial-mcp-token"}
+	h.SetMCPTokenManager(mgr, false)
+	r := newSettingsRouter(h)
+
+	// 1. GET /api/settings returns mcp_token
+	req := httptest.NewRequest(http.MethodGet, "/api/settings", nil)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	var s models.AppSettings
+	decodeJSON(t, rec.Body, &s)
+	if s.MCPToken != "initial-mcp-token" {
+		t.Errorf("expected mcp_token 'initial-mcp-token', got %q", s.MCPToken)
+	}
+
+	// 2. POST /api/settings/mcp-token/regenerate creates a new token
+	regenReq := httptest.NewRequest(http.MethodPost, "/api/settings/mcp-token/regenerate", nil)
+	regenRec := httptest.NewRecorder()
+	r.ServeHTTP(regenRec, regenReq)
+	if regenRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on regenerate, got %d", regenRec.Code)
+	}
+	var regenRes map[string]string
+	decodeJSON(t, regenRec.Body, &regenRes)
+	newToken := regenRes["mcp_token"]
+	if !strings.HasPrefix(newToken, "mcp_") {
+		t.Errorf("expected prefix mcp_, got %q", newToken)
+	}
+	if mgr.GetToken() != newToken {
+		t.Errorf("expected manager token updated to %q, got %q", newToken, mgr.GetToken())
+	}
+
+	// 3. Locked token returns 400
+	hLocked := handlers.NewSettingsHandler(db, noopRegistry{})
+	hLocked.SetMCPTokenManager(mgr, true)
+	rLocked := newSettingsRouter(hLocked)
+
+	regenReqLocked := httptest.NewRequest(http.MethodPost, "/api/settings/mcp-token/regenerate", nil)
+	regenRecLocked := httptest.NewRecorder()
+	rLocked.ServeHTTP(regenRecLocked, regenReqLocked)
+	if regenRecLocked.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when regenerating locked token, got %d", regenRecLocked.Code)
+	}
+}
+
 

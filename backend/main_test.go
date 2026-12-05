@@ -6,12 +6,16 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
+	"mqtt-dashboard/config"
 	"mqtt-dashboard/cron"
 	"mqtt-dashboard/db"
+	"mqtt-dashboard/handlers"
 	"mqtt-dashboard/logic"
 	mqttclient "mqtt-dashboard/mqtt"
 	"mqtt-dashboard/ws"
@@ -602,7 +606,11 @@ func TestBuildRouter_MCPEnabledAndDisabled(t *testing.T) {
 
 	// 2. Enabled: GET /mcp returns 200 JSON status and POST /mcp handles JSON-RPC
 	routerEnabled := buildRouter(database, registry, scheduler, logicEngine, ws.NewHub(registry, database), t.TempDir(), testFS, "/", false, false, true)
+	var generatedToken string
+	_ = database.QueryRow(`SELECT mcp_token FROM app_settings WHERE id = 1`).Scan(&generatedToken)
+
 	req = httptest.NewRequest(http.MethodGet, "/mcp", nil)
+	req.Header.Set("Authorization", "Bearer "+generatedToken)
 	rec = httptest.NewRecorder()
 	routerEnabled.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"mqtt-dashboard"`) {
@@ -611,6 +619,7 @@ func TestBuildRouter_MCPEnabledAndDisabled(t *testing.T) {
 
 	postReq := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
 	postReq.Header.Set("Content-Type", "application/json")
+	postReq.Header.Set("Authorization", "Bearer "+generatedToken)
 	postRec := httptest.NewRecorder()
 	routerEnabled.ServeHTTP(postRec, postReq)
 	if postRec.Code != http.StatusOK || postRec.Header().Get("Mcp-Session-Id") == "" {
@@ -690,6 +699,90 @@ func TestServeIndex_Error(t *testing.T) {
 		t.Errorf("serveIndex with error status = %d, want 500", rec.Code)
 	}
 }
+
+func TestBuildRouter_AuthIntegration(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "auth_test.db")
+	database, err := db.InitDB(dbPath)
+	if err != nil {
+		t.Fatalf("InitDB: %v", err)
+	}
+	defer database.Close()
+	registry := mqttclient.NewRegistry(database)
+	scheduler, err := cron.NewScheduler(registry)
+	if err != nil {
+		t.Fatalf("NewScheduler: %v", err)
+	}
+	logicEngine := logic.NewEngine(registry)
+	defer logicEngine.Stop()
+	wsHub := ws.NewHub(registry, database)
+
+	runtimeCfg := config.RuntimeConfig{
+		HTTPAddr:            ":8080",
+		BasePath:            "/",
+		DataDir:             t.TempDir(),
+		AuthUsername:        "admin",
+		AuthPassword:        "mysecurepass",
+		AuthSessionDuration: 24 * time.Hour,
+		MCPEnabled:          true,
+	}
+
+	testFS := fstest.MapFS{
+		"index.html": &fstest.MapFile{Data: []byte("<html><head></head><body>App</body></html>")},
+	}
+
+	router := buildRouter(database, registry, scheduler, logicEngine, wsHub, t.TempDir(), testFS, "/", runtimeCfg)
+
+	// 1. Health is open and reports auth_enabled = true
+	req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/health code = %d, want 200", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), `"auth_enabled":true`) {
+		t.Fatalf("expected auth_enabled:true in /api/health, got: %s", rec.Body.String())
+	}
+
+	// 2. Protected endpoint /api/brokers returns 401 Unauthorized
+	req = httptest.NewRequest(http.MethodGet, "/api/brokers", nil)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("GET /api/brokers without auth code = %d, want 401", rec.Code)
+	}
+
+	// 3. Login with correct credentials
+	loginBody := `{"username":"admin","password":"mysecurepass"}`
+	req = httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(loginBody))
+	req.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/auth/login code = %d, want 200", rec.Code)
+	}
+
+	cookies := rec.Result().Cookies()
+	var sessionCookie *http.Cookie
+	for _, c := range cookies {
+		if c.Name == handlers.SessionCookieName {
+			sessionCookie = c
+			break
+		}
+	}
+	if sessionCookie == nil {
+		t.Fatalf("session cookie not found in login response")
+	}
+
+	// 4. Protected endpoint /api/brokers returns 200 with session cookie
+	req = httptest.NewRequest(http.MethodGet, "/api/brokers", nil)
+	req.AddCookie(sessionCookie)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/brokers with cookie code = %d, want 200", rec.Code)
+	}
+}
+
 
 
 

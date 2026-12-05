@@ -44,3 +44,14 @@ level = "info"
 # Can also be enabled via MQTT_DASHBOARD_MCP_ENABLED=true.
 # [mcp]
 # enabled = true
+# token = "secret-mcp-token"
+
+# Optional: Web authentication for public or shared instances.
+# When password is set, dashboard access and all APIs are placed behind a login page.
+# If omitted or empty, authentication is disabled (public open access).
+# Can also be configured via MQTT_DASHBOARD_AUTH_PASSWORD, MQTT_DASHBOARD_AUTH_USERNAME,
+# and MQTT_DASHBOARD_AUTH_SESSION_DURATION.
+# [auth]
+# username = "admin"
+# password = "mysecurepassword"
+# session_duration = "168h"

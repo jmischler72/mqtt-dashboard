@@ -1130,3 +1130,86 @@ func TestMCPResourcesAndPrompts(t *testing.T) {
 		t.Fatalf("expected -32602 error for invalid tool call params, got: %s", rec.Body.String())
 	}
 }
+
+func TestMCPServer_TokenAuthentication(t *testing.T) {
+	srv, _, _, _ := setupTestServer(t)
+	srv.SetToken("secret-token-xyz")
+	r := chi.NewRouter()
+	srv.MountRoutes(r)
+
+	// 1. POST /mcp without token -> 401
+	body := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
+	req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 without token, got %d", rec.Code)
+	}
+	if !strings.Contains(rec.Header().Get("WWW-Authenticate"), "Bearer") {
+		t.Errorf("expected WWW-Authenticate header with Bearer")
+	}
+
+	// 2. POST /mcp with wrong Bearer token -> 401
+	req = httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer wrong-token")
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 with wrong token, got %d", rec.Code)
+	}
+
+	// 3. POST /mcp with correct Authorization Bearer header -> 200
+	req = httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer secret-token-xyz")
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 with valid Bearer token, got %d", rec.Code)
+	}
+
+	// 4. POST /mcp with Mcp-Token header -> 200
+	req = httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Mcp-Token", "secret-token-xyz")
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 with Mcp-Token header, got %d", rec.Code)
+	}
+
+	// 5. POST /mcp with X-MCP-Token header -> 200
+	req = httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-MCP-Token", "secret-token-xyz")
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 with X-MCP-Token header, got %d", rec.Code)
+	}
+
+	// 6. GET /mcp/sse without token -> 401
+	sseReq := httptest.NewRequest(http.MethodGet, "/mcp/sse", nil)
+	sseRec := httptest.NewRecorder()
+	r.ServeHTTP(sseRec, sseReq)
+	if sseRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on /mcp/sse without token, got %d", sseRec.Code)
+	}
+
+	// 7. GET /mcp/sse?token=secret-token-xyz -> 200 SSE stream
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sseReq2 := httptest.NewRequest(http.MethodGet, "/mcp/sse?token=secret-token-xyz", nil).WithContext(ctx)
+	sseRec2 := httptest.NewRecorder()
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		cancel()
+	}()
+	r.ServeHTTP(sseRec2, sseReq2)
+	if sseRec2.Code != http.StatusOK {
+		t.Fatalf("expected 200 on /mcp/sse?token=..., got %d", sseRec2.Code)
+	}
+}
+

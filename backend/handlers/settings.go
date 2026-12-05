@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -19,6 +21,12 @@ type MCPStateSetter interface {
 	SetEnabled(v bool)
 }
 
+// MCPTokenManager allows reading and updating the MCP server token.
+type MCPTokenManager interface {
+	GetToken() string
+	SetToken(token string)
+}
+
 // patchSettingsRequest holds optional fields for partial settings updates.
 // A nil pointer means "not provided / do not change".
 type patchSettingsRequest struct {
@@ -28,9 +36,11 @@ type patchSettingsRequest struct {
 }
 
 type SettingsHandler struct {
-	db        *sql.DB
-	registry  SysTopicsSetter
-	mcpSetter MCPStateSetter
+	db              *sql.DB
+	registry        SysTopicsSetter
+	mcpSetter       MCPStateSetter
+	mcpTokenManager MCPTokenManager
+	fixedMCPToken   bool
 }
 
 func NewSettingsHandler(db *sql.DB, registry SysTopicsSetter) *SettingsHandler {
@@ -41,6 +51,11 @@ func (h *SettingsHandler) SetMCPStateSetter(setter MCPStateSetter) {
 	h.mcpSetter = setter
 }
 
+func (h *SettingsHandler) SetMCPTokenManager(manager MCPTokenManager, isFixed bool) {
+	h.mcpTokenManager = manager
+	h.fixedMCPToken = isFixed
+}
+
 func (h *SettingsHandler) GetSettings(w http.ResponseWriter, r *http.Request) {
 	var settings models.AppSettings
 	row := h.db.QueryRow(`SELECT retention_period_hours, COALESCE(save_sys_topics, 0), COALESCE(mcp_enabled, 0) FROM app_settings WHERE id = 1`)
@@ -49,8 +64,34 @@ func (h *SettingsHandler) GetSettings(w http.ResponseWriter, r *http.Request) {
 		settings.SaveSysTopics = false
 		settings.MCPEnabled = false
 	}
+	if h.mcpTokenManager != nil {
+		settings.MCPToken = h.mcpTokenManager.GetToken()
+	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(settings)
+}
+
+// RegenerateMCPToken generates a new random token and updates the database and MCP server.
+func (h *SettingsHandler) RegenerateMCPToken(w http.ResponseWriter, r *http.Request) {
+	if h.fixedMCPToken {
+		http.Error(w, "MCP token is locked by environment variable or config file", http.StatusBadRequest)
+		return
+	}
+	b := make([]byte, 24)
+	if _, err := rand.Read(b); err != nil {
+		http.Error(w, "failed to generate token", http.StatusInternalServerError)
+		return
+	}
+	newToken := "mcp_" + hex.EncodeToString(b)
+	if _, err := h.db.Exec(`UPDATE app_settings SET mcp_token = ? WHERE id = 1`, newToken); err != nil {
+		http.Error(w, "db error", http.StatusInternalServerError)
+		return
+	}
+	if h.mcpTokenManager != nil {
+		h.mcpTokenManager.SetToken(newToken)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{"mcp_token": newToken})
 }
 
 func (h *SettingsHandler) UpdateSettings(w http.ResponseWriter, r *http.Request) {
