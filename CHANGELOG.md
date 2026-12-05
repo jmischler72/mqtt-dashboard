@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.16.0](https://github.com/jmischler72/mqtt-dashboard/compare/v1.15.0...v1.16.0) (2026-12-05)
+
+
+### Features
+
+* **auth:** add configurable auth page ([#266](https://github.com/jmischler72/mqtt-dashboard/issues/266)) ([0182c3b](https://github.com/jmischler72/mqtt-dashboard/commit/0182c3bd2ecd76c030672d86cb7999888660482a))
+
+
+### Chores
+
+* **deps-dev:** bump cross-spawn from 7.0.6 to 7.1.2 in /frontend ([#268](https://github.com/jmischler72/mqtt-dashboard/issues/268)) ([04d4217](https://github.com/jmischler72/mqtt-dashboard/commit/04d4217ea6dece03edb67f367d0fd64412a1d1cf))
+* **deps-dev:** bump minimatch from 11.0.9 to 11.0.10 in /frontend ([#269](https://github.com/jmischler72/mqtt-dashboard/issues/269)) ([4885a1e](https://github.com/jmischler72/mqtt-dashboard/commit/4885a1ed2c41e601532d4818995fde79a141ab6d))
+* **deps-dev:** bump the dev-deps group across 1 directory with 17 updates ([#265](https://github.com/jmischler72/mqtt-dashboard/issues/265)) ([aa257c7](https://github.com/jmischler72/mqtt-dashboard/commit/aa257c72c0eafb481588e65835431a5bbed70d40))
+* **deps:** bump cronstrue from 3.38.0 to 3.51.0 in /frontend ([#263](https://github.com/jmischler72/mqtt-dashboard/issues/263)) ([243f9ca](https://github.com/jmischler72/mqtt-dashboard/commit/243f9cae32986df0fb1efddea14474db6c1c76cc))
+* **deps:** bump github.com/go-co-op/gocron/v2 in /backend ([#257](https://github.com/jmischler72/mqtt-dashboard/issues/257)) ([2b353f9](https://github.com/jmischler72/mqtt-dashboard/commit/2b353f95ac763af6319fee3f056b631d24c84647))
+* **deps:** bump github.com/tidwall/gjson in /backend ([#264](https://github.com/jmischler72/mqtt-dashboard/issues/264)) ([0150587](https://github.com/jmischler72/mqtt-dashboard/commit/01505872844e3e3c6c3ba3c7c8192c4624420b78))
+* **deps:** bump modernc.org/sqlite from 1.61.0 to 1.64.0 in /backend ([#262](https://github.com/jmischler72/mqtt-dashboard/issues/262)) ([4ef89f3](https://github.com/jmischler72/mqtt-dashboard/commit/4ef89f3ae4d6131bb82da8fac4d4f21002a332b2))
+* **deps:** bump react-router and react-router-dom in /frontend ([#270](https://github.com/jmischler72/mqtt-dashboard/issues/270)) ([74ebfa9](https://github.com/jmischler72/mqtt-dashboard/commit/74ebfa91ba81a122507d979f5258d72b6679f14b))
+
 ## [1.15.0](https://github.com/jmischler72/mqtt-dashboard/compare/v1.14.2...v1.15.0) (2026-11-04)
 
 
