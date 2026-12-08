@@ -65,6 +65,7 @@ func (m *mockPahoClient) Unsubscribe(topics ...string) paho.Token {
 	return &mockToken{}
 }
 func (m *mockPahoClient) AddRoute(_ string, _ paho.MessageHandler) {}
+func (m *mockPahoClient) DeleteRoute(_ string)                     {}
 func (m *mockPahoClient) OptionsReader() paho.ClientOptionsReader {
 	return paho.NewClient(paho.NewClientOptions()).OptionsReader()
 }
@@ -96,6 +97,7 @@ func (m *mockPahoClientWithErr) SubscribeMultiple(_ map[string]byte, _ paho.Mess
 }
 func (m *mockPahoClientWithErr) Unsubscribe(_ ...string) paho.Token       { return &mockToken{} }
 func (m *mockPahoClientWithErr) AddRoute(_ string, _ paho.MessageHandler) {}
+func (m *mockPahoClientWithErr) DeleteRoute(_ string)                     {}
 func (m *mockPahoClientWithErr) OptionsReader() paho.ClientOptionsReader {
 	return paho.NewClient(paho.NewClientOptions()).OptionsReader()
 }
