@@ -31,7 +31,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go build -ldflags="-s -w -X main.version=${VERSION}" -trimpath -o mqtt-dashboard .
 
 # Stage 3: Minimal production image
-FROM alpine:3.24
+FROM alpine:3.25
 LABEL org.opencontainers.image.source="https://github.com/jmischler72/mqtt-dashboard"
 
 # ca-certificates for TLS broker connections; tzdata for cron timezone handling
