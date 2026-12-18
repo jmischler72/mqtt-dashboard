@@ -1,5 +1,19 @@
 import { useEffect, useRef, useCallback, useState } from "react";
 import { appPath } from "../runtime";
+import { isWailsDesktop, openWailsStream } from "../desktop/bridge";
+
+const SOCKET_OPEN = 1;
+const textDecoder = new TextDecoder();
+
+interface RealtimeSocket {
+  readonly readyState: number;
+  onopen: ((ev: Event) => void) | null;
+  onmessage: ((ev: MessageEvent) => void) | null;
+  onclose: ((ev: CloseEvent) => void) | null;
+  onerror: ((ev: Event) => void) | null;
+  send(data: string): void;
+  close(): void;
+}
 
 interface UseWebSocketOptions {
   onMessage: (data: string) => void;
@@ -39,7 +53,7 @@ interface Listener {
 }
 
 class WSConnectionManager {
-  private socket: WebSocket | null = null;
+  private socket: RealtimeSocket | null = null;
   private listeners = new Map<string, Listener>();
   private activeSubscriptions = new Map<string, SubscriptionPayload>();
   private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -47,17 +61,16 @@ class WSConnectionManager {
   private backoff = 1000;
   private isConnecting = false;
 
-  private connect() {
-    if (this.socket || this.isConnecting || this.listeners.size === 0) return;
-    this.isConnecting = true;
+  private attachSocket(socket: RealtimeSocket) {
+    if (this.listeners.size === 0) {
+      this.isConnecting = false;
+      socket.close();
+      return;
+    }
 
-    const proto = window.location.protocol === "https:" ? "wss" : "ws";
-    const socket = new WebSocket(
-      `${proto}://${window.location.host}${appPath("/ws")}`,
-    );
     this.socket = socket;
 
-    socket.onopen = () => {
+    const handleOpen = () => {
       this.isConnecting = false;
       this.backoff = 1000;
       this.listeners.forEach((l) => l.onOpen?.());
@@ -67,17 +80,26 @@ class WSConnectionManager {
       });
     };
 
+    socket.onopen = handleOpen;
+
     socket.onmessage = (e) => {
+      const raw =
+        e.data instanceof ArrayBuffer
+          ? textDecoder.decode(e.data)
+          : typeof e.data === "string"
+            ? e.data
+            : String(e.data);
+
       let parsed: { broker_id?: string; topic?: string } | null = null;
       try {
-        parsed = JSON.parse(e.data);
+        parsed = JSON.parse(raw);
       } catch {
         // Non-JSON frame: forward to all
       }
 
       this.listeners.forEach((l) => {
         if (!parsed || !l.subscription) {
-          l.onMessage(e.data);
+          l.onMessage(raw);
           return;
         }
         if (
@@ -94,7 +116,7 @@ class WSConnectionManager {
           );
           if (!matches) return;
         }
-        l.onMessage(e.data);
+        l.onMessage(raw);
       });
     };
 
@@ -113,6 +135,36 @@ class WSConnectionManager {
     socket.onerror = () => {
       socket.close();
     };
+
+    if (socket.readyState === SOCKET_OPEN) {
+      handleOpen();
+    }
+  }
+
+  private connect() {
+    if (this.socket || this.isConnecting || this.listeners.size === 0) return;
+    this.isConnecting = true;
+
+    if (isWailsDesktop()) {
+      openWailsStream("ws")
+        .then((stream) => this.attachSocket(stream))
+        .catch(() => {
+          this.isConnecting = false;
+          if (this.listeners.size > 0) {
+            this.reconnectTimeout = setTimeout(() => {
+              this.backoff = Math.min(this.backoff * 2, 30000);
+              this.connect();
+            }, this.backoff);
+          }
+        });
+      return;
+    }
+
+    const proto = window.location.protocol === "https:" ? "wss" : "ws";
+    const socket = new WebSocket(
+      `${proto}://${window.location.host}${appPath("/ws")}`,
+    );
+    this.attachSocket(socket);
   }
 
   public register(listener: Listener) {
@@ -123,7 +175,7 @@ class WSConnectionManager {
     this.listeners.set(listener.id, listener);
     if (!this.socket && !this.isConnecting) {
       this.connect();
-    } else if (this.socket?.readyState === WebSocket.OPEN) {
+    } else if (this.socket?.readyState === SOCKET_OPEN) {
       listener.onOpen?.();
     }
   }
@@ -132,7 +184,7 @@ class WSConnectionManager {
     this.listeners.delete(listenerId);
     if (panelId) {
       this.activeSubscriptions.delete(panelId);
-      if (this.socket?.readyState === WebSocket.OPEN) {
+      if (this.socket?.readyState === SOCKET_OPEN) {
         this.socket.send(
           JSON.stringify({ action: "unsubscribe", panel_id: panelId }),
         );
@@ -163,7 +215,7 @@ class WSConnectionManager {
     if (payload.panel_id) {
       this.activeSubscriptions.set(payload.panel_id, payload);
     }
-    if (this.socket?.readyState === WebSocket.OPEN) {
+    if (this.socket?.readyState === SOCKET_OPEN) {
       this.socket.send(JSON.stringify(payload));
     }
   }

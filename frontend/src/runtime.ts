@@ -1,9 +1,17 @@
 function configuredBasePath(): string {
   const baseHref = document.querySelector("base")?.getAttribute("href");
   const fallback = import.meta.env.BASE_URL;
-  const pathname = new URL(baseHref ?? fallback, window.location.origin)
-    .pathname;
-  return pathname === "/" ? "/" : `${pathname.replace(/\/+$/, "")}/`;
+  try {
+    const origin = window.location.origin;
+    const base =
+      origin && origin !== "null"
+        ? origin
+        : window.location.href || "http://localhost/";
+    const pathname = new URL(baseHref ?? fallback, base).pathname;
+    return pathname === "/" ? "/" : `${pathname.replace(/\/+$/, "")}/`;
+  } catch {
+    return "/";
+  }
 }
 
 export const basePath = configuredBasePath();

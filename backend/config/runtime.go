@@ -67,14 +67,42 @@ type runtimeConfigFile struct {
 	} `toml:"auth"`
 }
 
-// LoadRuntimeConfig resolves process configuration. MQTT_DASHBOARD_CONFIG, if
-// set, must name a valid TOML file. An explicitly requested file is never
-// silently ignored because that can expose the service unexpectedly.
+// AppMode identifies whether the process is running as a headless HTTP server
+// or as a native desktop application, affecting default data directory resolution.
+type AppMode string
+
+const (
+	ModeHeadless AppMode = "headless"
+	ModeDesktop  AppMode = "desktop"
+)
+
+// DefaultDataDir returns the default storage directory for the given app mode.
+// Headless/server mode preserves the historical "./data" relative path; desktop
+// mode resolves the OS-standard user configuration directory via os.UserConfigDir.
+func DefaultDataDir(mode AppMode) string {
+	if mode == ModeDesktop {
+		if dir, err := os.UserConfigDir(); err == nil && dir != "" {
+			return filepath.Join(dir, "mqtt-dashboard")
+		}
+	}
+	return "./data"
+}
+
+// LoadRuntimeConfig resolves process configuration for headless/server mode.
+// MQTT_DASHBOARD_CONFIG, if set, must name a valid TOML file. An explicitly
+// requested file is never silently ignored because that can expose the service
+// unexpectedly.
 func LoadRuntimeConfig() (RuntimeConfig, error) {
+	return LoadRuntimeConfigForMode(ModeHeadless)
+}
+
+// LoadRuntimeConfigForMode resolves process configuration using the default
+// data directory appropriate for mode (overridable via TOML or environment).
+func LoadRuntimeConfigForMode(mode AppMode) (RuntimeConfig, error) {
 	cfg := RuntimeConfig{
 		HTTPAddr:            ":8080",
 		BasePath:            "/",
-		DataDir:             "./data",
+		DataDir:             DefaultDataDir(mode),
 		LogLevel:            "info",
 		AuthSessionDuration: 7 * 24 * time.Hour,
 	}

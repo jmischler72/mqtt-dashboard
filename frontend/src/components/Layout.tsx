@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   MdMenu,
@@ -20,6 +20,7 @@ import packageJson from "../../package.json";
 const ACTIVE_DASHBOARD_KEY = "mqtt_active_dashboard_id";
 import { api } from "../api/client";
 import { appPath } from "../runtime";
+import { desktopBridge, isWailsDesktop } from "../desktop/bridge";
 
 type AggregatedStatus = "CONNECTED" | "PARTIALLY CONNECTED" | "DISCONNECTED";
 
@@ -109,6 +110,14 @@ export default function Layout() {
       setPanelLibraryOpen(false);
     }
   }
+
+  const handleExternalLink = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!isWailsDesktop()) return;
+    const href = e.currentTarget.href;
+    if (!href) return;
+    e.preventDefault();
+    desktopBridge.openExternalURL(href).catch(() => {});
+  };
 
   const dismissDemoBanner = () => {
     setDemoBannerDismissed(true);
@@ -221,6 +230,33 @@ export default function Layout() {
       .finally(() => setDashboardsLoading(false));
   }, [backendReady, location.search, dashboards, activeDashboardId]);
 
+  const refreshDashboards = useCallback(() => {
+    api
+      .get<Dashboard[]>("/api/dashboards")
+      .then((list) => {
+        setDashboards(list);
+        setActiveDashboardId((current) => {
+          if (current && list.some((d) => d.id === current)) {
+            return current;
+          }
+          const fallback = list[0]?.id ?? "";
+          if (fallback) {
+            localStorage.setItem(ACTIVE_DASHBOARD_KEY, fallback);
+          } else {
+            localStorage.removeItem(ACTIVE_DASHBOARD_KEY);
+          }
+          return fallback;
+        });
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!backendReady) return;
+    window.addEventListener("focus", refreshDashboards);
+    return () => window.removeEventListener("focus", refreshDashboards);
+  }, [backendReady, refreshDashboards]);
+
   const switchDashboard = (id: string) => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     setActiveDashboardId(id);
@@ -304,6 +340,7 @@ export default function Layout() {
                   href="https://github.com/jmischler72"
                   target="_blank"
                   rel="noreferrer"
+                  onClick={handleExternalLink}
                   className="link font-semibold"
                 >
                   @jmischler72
@@ -313,6 +350,7 @@ export default function Layout() {
                   href="https://github.com/jmischler72/mqtt-dashboard"
                   target="_blank"
                   rel="noreferrer"
+                  onClick={handleExternalLink}
                   className="link"
                 >
                   GitHub
@@ -388,6 +426,7 @@ export default function Layout() {
                   href="https://github.com/jmischler72/mqtt-dashboard"
                   target="_blank"
                   rel="noreferrer"
+                  onClick={handleExternalLink}
                   className="btn btn-ghost btn-xs gap-1 font-normal opacity-75 hover:opacity-100"
                   title="View repository on GitHub"
                 >
@@ -517,6 +556,7 @@ export default function Layout() {
                 onCreate={handleCreate}
                 onRename={handleRename}
                 onDelete={handleDelete}
+                onRefresh={refreshDashboards}
               />
             )}
 

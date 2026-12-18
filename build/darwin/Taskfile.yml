@@ -1,0 +1,67 @@
+version: '3'
+
+tasks:
+  generate:icons:
+    summary: Generate macOS .icns bundle from build/appicon.png
+    cmds:
+      - wails3 generate icons -input build/appicon.png -macfilename build/darwin/icons.icns
+
+  build:arm64:
+    summary: Build macOS arm64 desktop binary
+    deps:
+      - task: :frontend:build
+    cmds:
+      - mkdir -p {{.BIN_DIR}}
+      - |
+        cd backend && \
+        CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 \
+        CGO_CFLAGS="-mmacosx-version-min=11.0" \
+        CGO_LDFLAGS="-mmacosx-version-min=11.0" \
+        go build -tags "desktop,production" -trimpath \
+          -ldflags "-s -w -X main.version={{.VERSION}}" \
+          -o "../{{.BIN_DIR}}/mqtt-dashboard-arm64" .
+
+  build:amd64:
+    summary: Build macOS amd64 desktop binary
+    deps:
+      - task: :frontend:build
+    cmds:
+      - mkdir -p {{.BIN_DIR}}
+      - |
+        cd backend && \
+        CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 \
+        CGO_CFLAGS="-mmacosx-version-min=11.0" \
+        CGO_LDFLAGS="-mmacosx-version-min=11.0" \
+        go build -tags "desktop,production" -trimpath \
+          -ldflags "-s -w -X main.version={{.VERSION}}" \
+          -o "../{{.BIN_DIR}}/mqtt-dashboard-amd64" .
+
+  build:
+    summary: Build macOS universal binary (arm64 + amd64)
+    deps: [build:arm64, build:amd64]
+    cmds:
+      - lipo -create -output "{{.BIN_DIR}}/mqtt-dashboard" "{{.BIN_DIR}}/mqtt-dashboard-arm64" "{{.BIN_DIR}}/mqtt-dashboard-amd64"
+      - rm -f "{{.BIN_DIR}}/mqtt-dashboard-arm64" "{{.BIN_DIR}}/mqtt-dashboard-amd64"
+
+  create:app:bundle:
+    summary: Assemble MQTT Dashboard.app bundle
+    deps: [build, generate:icons]
+    cmds:
+      - rm -rf "{{.BIN_DIR}}/MQTT Dashboard.app"
+      - mkdir -p "{{.BIN_DIR}}/MQTT Dashboard.app/Contents/MacOS" "{{.BIN_DIR}}/MQTT Dashboard.app/Contents/Resources"
+      - cp "{{.BIN_DIR}}/mqtt-dashboard" "{{.BIN_DIR}}/MQTT Dashboard.app/Contents/MacOS/mqtt-dashboard"
+      - chmod +x "{{.BIN_DIR}}/MQTT Dashboard.app/Contents/MacOS/mqtt-dashboard"
+      - cp build/darwin/icons.icns "{{.BIN_DIR}}/MQTT Dashboard.app/Contents/Resources/icons.icns"
+      - sed 's/__VERSION__/{{.VERSION}}/g' build/darwin/Info.plist > "{{.BIN_DIR}}/MQTT Dashboard.app/Contents/Info.plist"
+      - codesign --force --deep --sign - "{{.BIN_DIR}}/MQTT Dashboard.app"
+
+  package:
+    summary: Create macOS universal .dmg disk image
+    deps: [create:app:bundle]
+    cmds:
+      - rm -rf "{{.BIN_DIR}}/dmg-staging" "{{.BIN_DIR}}/mqtt-dashboard_{{.VERSION}}_darwin_universal.dmg"
+      - mkdir -p "{{.BIN_DIR}}/dmg-staging"
+      - cp -R "{{.BIN_DIR}}/MQTT Dashboard.app" "{{.BIN_DIR}}/dmg-staging/"
+      - ln -s /Applications "{{.BIN_DIR}}/dmg-staging/Applications"
+      - hdiutil create -volname "MQTT Dashboard" -srcfolder "{{.BIN_DIR}}/dmg-staging" -ov -format UDZO "{{.BIN_DIR}}/mqtt-dashboard_{{.VERSION}}_darwin_universal.dmg"
+      - rm -rf "{{.BIN_DIR}}/dmg-staging"

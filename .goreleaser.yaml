@@ -4,10 +4,10 @@ version: 2
 project_name: mqtt-dashboard
 
 builds:
-  - id: mqtt-dashboard
+  - id: mqtt-dashboard-server
     dir: backend
     main: .
-    binary: mqtt-dashboard
+    binary: mqtt-dashboard-server
     env:
       - CGO_ENABLED=0
     goos:
@@ -29,14 +29,14 @@ archives:
       - goos: windows
         formats: ["zip"]
     name_template: >-
-      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+      {{ .ProjectName }}-server_{{ .Version }}_{{ .Os }}_{{ .Arch }}
     files:
       - README.md
       - LICENSE.txt
       - config.example.toml
 
 checksum:
-  name_template: "checksums.txt"
+  name_template: "checksums-server.txt"
 
 snapshot:
   version_template: "{{ incpatch .Version }}-next"

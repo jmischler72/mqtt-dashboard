@@ -1,0 +1,15 @@
+{
+  "fixed": {
+    "file_version": "0.0.0.0"
+  },
+  "info": {
+    "0000": {
+      "ProductVersion": "0.0.0",
+      "CompanyName": "jmischler72",
+      "FileDescription": "Lightweight MQTT dashboard and topic explorer",
+      "LegalCopyright": "Copyright © jmischler72",
+      "ProductName": "MQTT Dashboard",
+      "Comments": "Built with Wails v3"
+    }
+  }
+}

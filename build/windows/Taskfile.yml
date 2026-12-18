@@ -1,0 +1,33 @@
+version: '3'
+
+tasks:
+  generate:syso:
+    summary: Embed Windows icon and version manifest into backend resource file
+    cmds:
+      - wails3 generate syso -arch {{.GOARCH | default "amd64"}} -icon build/windows/icon.ico -manifest build/windows/wails.exe.manifest -info build/windows/info.json -out backend/wails_windows_{{.GOARCH | default "amd64"}}.syso
+
+  build:
+    summary: Build Windows desktop executable (mqtt-dashboard.exe)
+    deps:
+      - task: :frontend:build
+      - task: generate:syso
+    cmds:
+      - mkdir -p {{.BIN_DIR}}
+      - |
+        cd backend && \
+        CGO_ENABLED=0 GOOS=windows GOARCH={{.GOARCH | default "amd64"}} \
+        go build -tags "desktop,production" -trimpath \
+          -ldflags "-s -w -H windowsgui -X main.version={{.VERSION}}" \
+          -o "../{{.BIN_DIR}}/mqtt-dashboard.exe" .
+
+  package:
+    summary: Package Windows portable executable and NSIS installer
+    deps: [build]
+    cmds:
+      - cp "{{.BIN_DIR}}/mqtt-dashboard.exe" "{{.BIN_DIR}}/mqtt-dashboard_{{.VERSION}}_windows_{{.GOARCH | default "amd64"}}.exe"
+      - |
+        makensis \
+          -DVERSION="{{.VERSION}}" \
+          -DBINARY_PATH="../../../{{.BIN_DIR}}/mqtt-dashboard.exe" \
+          -DOUTFILE="../../../{{.BIN_DIR}}/mqtt-dashboard_{{.VERSION}}_windows_{{.GOARCH | default "amd64"}}-setup.exe" \
+          build/windows/nsis/project.nsi

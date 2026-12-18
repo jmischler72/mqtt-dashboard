@@ -1,0 +1,45 @@
+version: '3'
+
+vars:
+  APP_NAME: "mqtt-dashboard"
+  PRODUCT_NAME: "MQTT Dashboard"
+  BIN_DIR: "bin"
+  VERSION: '{{.VERSION | default "dev"}}'
+  GOOS: '{{.GOOS | default OS}}'
+  GOARCH: '{{.GOARCH | default ARCH}}'
+
+includes:
+  windows: ./build/windows/Taskfile.yml
+  darwin: ./build/darwin/Taskfile.yml
+  linux: ./build/linux/Taskfile.yml
+
+tasks:
+  frontend:build:
+    summary: Build the React frontend and copy it into backend/dist
+    run: once
+    cmds:
+      - npm --prefix frontend ci
+      - npm --prefix frontend run build
+      - rm -rf backend/dist
+      - cp -r frontend/dist backend/dist
+      - touch backend/dist/.gitkeep
+
+  build:
+    summary: Build the native Wails v3 desktop application for the current OS
+    cmds:
+      - task: "{{.GOOS}}:build"
+
+  package:
+    summary: Build and package distributable desktop installers for the current OS
+    cmds:
+      - task: "{{.GOOS}}:package"
+
+  build:server:
+    summary: Build the CGO-free headless standalone server binary (mqtt-dashboard-server)
+    deps: [frontend:build]
+    dir: backend
+    env:
+      CGO_ENABLED: "0"
+    cmds:
+      - mkdir -p ../{{.BIN_DIR}}
+      - go build -trimpath -ldflags "-s -w -X main.version={{.VERSION}}" -o ../{{.BIN_DIR}}/mqtt-dashboard-server{{if eq .GOOS "windows"}}.exe{{end}} .

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=MQTT Dashboard
+Comment=Lightweight MQTT dashboard and topic explorer
+Exec=mqtt-dashboard %U
+Icon=mqtt-dashboard
+Terminal=false
+Type=Application
+Categories=Development;Network;Utility;
+StartupWMClass=mqtt-dashboard
