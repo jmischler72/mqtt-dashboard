@@ -1,55 +1,55 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import {
-  RiAddLine,
-  RiCloseLine,
-  RiTimeLine,
-  RiSendPlaneLine,
-  RiPauseCircleLine,
-  RiAlertLine,
-  RiTimerLine,
-  RiFlashlightLine,
-  RiHourglassLine,
-  RiRepeatLine,
-  RiCheckboxCircleLine,
-  RiRadioButtonLine,
-  RiInformationLine,
-} from "react-icons/ri";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GiChoice } from "react-icons/gi";
 import { MdAutoMode } from "react-icons/md";
+import {
+  RiAddLine,
+  RiAlertLine,
+  RiCheckboxCircleLine,
+  RiCloseLine,
+  RiFlashlightLine,
+  RiHourglassLine,
+  RiInformationLine,
+  RiPauseCircleLine,
+  RiRadioButtonLine,
+  RiRepeatLine,
+  RiSendPlaneLine,
+  RiTimeLine,
+  RiTimerLine,
+} from "react-icons/ri";
 import { api } from "../../api/client";
-import { useWebSocket } from "../../hooks/useWebSocket";
 import type { BrokerStatus } from "../../hooks/useBrokers";
 import { usePanelSize } from "../../hooks/usePanelSize";
+import { useWebSocket } from "../../hooks/useWebSocket";
 import {
   BrokerTopicCard,
+  brokerPresence,
+  brokerRules,
+  type Choice,
   ChoiceCards,
   ConfigCard,
   ConfigGroup,
   DisclosureCard,
+  defaultBrokerId,
   FieldRow,
   PanelConfigModal,
   PayloadBuilder,
   PayloadSummary,
   PublishOptionsCard,
-  brokerPresence,
-  brokerRules,
-  defaultBrokerId,
   useConfigValidation,
-  type Choice,
 } from "./config";
 import {
-  OPERATORS,
-  formatTimeAgo,
-  mqttTopicMatches,
-  extractTrackedValue,
-  evaluateClientCondition,
-  evaluateAllConditions,
   type Condition,
+  evaluateAllConditions,
+  evaluateClientCondition,
+  extractTrackedValue,
+  formatTimeAgo,
   type LogicMode,
   type LogicOperator,
+  mqttTopicMatches,
+  OPERATORS,
   type RuleStatus,
 } from "./logicUtils";
-import { VALUE_TOKEN, deriveReadPath } from "./payloadShape";
+import { deriveReadPath, VALUE_TOKEN } from "./payloadShape";
 
 const MODE_CHOICES: Choice<LogicMode>[] = [
   {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api/client";
-import { useWebSocket, mqttTopicMatches } from "./useWebSocket";
+import { mqttTopicMatches, useWebSocket } from "./useWebSocket";
 
 function formatAgo(timestamp: string): string {
   const then = new Date(timestamp).getTime();

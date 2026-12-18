@@ -1,8 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
-import BrokerTopicCard from "./BrokerTopicCard";
 import type { BrokerStatus } from "../../../hooks/useBrokers";
+import BrokerTopicCard from "./BrokerTopicCard";
 
 afterEach(cleanup);
 

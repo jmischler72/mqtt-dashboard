@@ -1,10 +1,8 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
-  TOKEN_LABEL,
-  VALUE_TOKEN,
   countTokens,
-  describeTemplate,
   deriveReadPath,
+  describeTemplate,
   detectPayloadMode,
   effectiveReadPath,
   effectiveReadTemplate,
@@ -16,9 +14,11 @@ import {
   payloadIssue,
   placeToken,
   readShape,
-  resolvePath,
   readValue,
+  resolvePath,
   swapOrMarkLiteral,
+  TOKEN_LABEL,
+  VALUE_TOKEN,
 } from "./payloadShape";
 import { parseSliderValue } from "./sliderUtils";
 

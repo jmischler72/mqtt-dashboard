@@ -1,5 +1,5 @@
-import { appPath } from "../runtime";
 import type { Condition } from "../components/panels/logicUtils";
+import { appPath } from "../runtime";
 
 // Thin wrapper around fetch for API calls.
 async function request<T>(path: string, options?: RequestInit): Promise<T> {

@@ -1,24 +1,19 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import {
-  DndContext,
   closestCenter,
+  DndContext,
+  type DragEndEvent,
   PointerSensor,
   useSensor,
   useSensors,
-  type DragEndEvent,
 } from "@dnd-kit/core";
 import {
-  SortableContext,
-  verticalListSortingStrategy,
-  useSortable,
   arrayMove,
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { api } from "../api/client";
-import { useBrokerStatuses, type Broker } from "../hooks/useBrokers";
-import { BrokerInfoPanel } from "../components/BrokerInfoPanel";
-import { appPath } from "../runtime";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   MdCheck,
   MdContentCopy,
@@ -30,6 +25,11 @@ import {
   MdVisibilityOff,
 } from "react-icons/md";
 import { RiRobot2Line, RiServerLine } from "react-icons/ri";
+import { useSearchParams } from "react-router-dom";
+import { api } from "../api/client";
+import { BrokerInfoPanel } from "../components/BrokerInfoPanel";
+import { type Broker, useBrokerStatuses } from "../hooks/useBrokers";
+import { appPath } from "../runtime";
 
 const statusDot: Record<string, string> = {
   CONNECTED: "bg-success",

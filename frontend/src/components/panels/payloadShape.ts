@@ -49,7 +49,7 @@ export function resolvePath(
     const flat = root as Record<string, unknown>;
     // Own keys only: `toString` is on every object, and a shape naming one of
     // those would report a fit on any message and hand back a function.
-    if (Object.prototype.hasOwnProperty.call(flat, path)) {
+    if (Object.hasOwn(flat, path)) {
       return { found: true, value: flat[path] };
     }
   }
@@ -78,7 +78,7 @@ export function resolvePath(
 
     if (typeof current === "object") {
       const obj = current as Record<string, unknown>;
-      if (!Object.prototype.hasOwnProperty.call(obj, segment)) {
+      if (!Object.hasOwn(obj, segment)) {
         return { found: false, value: undefined };
       }
       current = obj[segment];
@@ -273,10 +273,10 @@ export interface ParsedChunk {
 export function parseTemplateChunks(template: string): ParsedChunk[] {
   const chunks: ParsedChunk[] = [];
   let lastIndex = 0;
-  let match: RegExpExecArray | null;
 
   const regex = new RegExp(TOKEN_PATTERN.source, "g");
-  while ((match = regex.exec(template)) !== null) {
+  for (const match of template.matchAll(regex)) {
+    const matchEnd = match.index + match[0].length;
     if (match.index > lastIndex) {
       const text = template.slice(lastIndex, match.index);
       chunks.push({
@@ -305,10 +305,10 @@ export function parseTemplateChunks(template: string): ParsedChunk[] {
       text: raw,
       tokenName: name,
       start: match.index,
-      end: regex.lastIndex,
+      end: matchEnd,
     });
 
-    lastIndex = regex.lastIndex;
+    lastIndex = matchEnd;
   }
 
   if (lastIndex < template.length) {
@@ -376,10 +376,7 @@ export function interpolateTemplate(
       default:
         if (name.startsWith("value:")) {
           const key = name.slice("value:".length).trim();
-          if (
-            ctx.conditionValues &&
-            Object.prototype.hasOwnProperty.call(ctx.conditionValues, key)
-          ) {
+          if (ctx.conditionValues && Object.hasOwn(ctx.conditionValues, key)) {
             return ctx.conditionValues[key];
           }
           return ctx.conditionValues === undefined && ctx.value !== undefined
@@ -945,8 +942,8 @@ export function findLiterals(template: string, limit = 4): TemplateLiteral[] {
   const re = /"[^"]*"|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?/g;
   const seen = new Set<string>();
 
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(template)) !== null && out.length < limit) {
+  for (const match of template.matchAll(re)) {
+    if (out.length >= limit) break;
     const text = match[0];
     // A string followed by a colon is a JSON key, not a value — offering it
     // would fill the row with `"temp"` and hide the 21.4 next to it. Keys are
@@ -1024,10 +1021,9 @@ export function swapOrMarkLiteral(
   // Find all existing value tokens in template
   const tokens: Array<{ start: number; end: number; quoted: boolean }> = [];
   const regex = new RegExp(VALUE_TOKEN_PATTERN.source, "g");
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(template)) !== null) {
+  for (const match of template.matchAll(regex)) {
     const start = match.index;
-    const end = regex.lastIndex;
+    const end = match.index + match[0].length;
     const isQuoted =
       start > 0 &&
       end < template.length &&

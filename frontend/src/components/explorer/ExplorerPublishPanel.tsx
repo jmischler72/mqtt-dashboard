@@ -1,10 +1,10 @@
 import { useState } from "react";
 import {
-  RiErrorWarningLine as WarningIcon,
   RiCloseLine as CloseIcon,
+  RiErrorWarningLine as WarningIcon,
 } from "react-icons/ri";
-import InputPanel from "../panels/InputPanel";
 import { PublishOptionsCard } from "../panels/config";
+import InputPanel from "../panels/InputPanel";
 
 /**
  * Once someone has read why a wildcard topic cannot be published to, they know

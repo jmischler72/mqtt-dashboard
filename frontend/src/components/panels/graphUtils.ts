@@ -1,9 +1,9 @@
 import {
-  VALUE_TOKEN,
   extractValue,
   readValue,
   suggestPaths,
   templateFromValueKey,
+  VALUE_TOKEN,
 } from "./payloadShape";
 
 export interface GraphPoint {
