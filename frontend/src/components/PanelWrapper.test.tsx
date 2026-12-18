@@ -8,8 +8,8 @@ import {
 import { useState } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import PanelWrapper from "./PanelWrapper";
 import type { Panel } from "../pages/DashboardPage";
+import PanelWrapper from "./PanelWrapper";
 
 const putMock = vi.fn();
 
@@ -54,26 +54,26 @@ const brokerStatuses = [
   },
 ];
 
+function Host({ initialPanel }: { initialPanel: Panel }) {
+  const [panel, setPanel] = useState<Panel>(initialPanel);
+
+  return (
+    <MemoryRouter>
+      <PanelWrapper
+        panel={panel}
+        editMode={false}
+        brokerStatuses={brokerStatuses}
+        activeDashboardId="dash-1"
+        onDelete={() => {}}
+        onUpdate={(next) => setPanel(next)}
+        onConfigModalChange={() => {}}
+      />
+    </MemoryRouter>
+  );
+}
+
 function renderWithPanel(initialPanel: Panel = basePanel) {
-  function Host() {
-    const [panel, setPanel] = useState<Panel>(initialPanel);
-
-    return (
-      <MemoryRouter>
-        <PanelWrapper
-          panel={panel}
-          editMode={false}
-          brokerStatuses={brokerStatuses}
-          activeDashboardId="dash-1"
-          onDelete={() => {}}
-          onUpdate={(next) => setPanel(next)}
-          onConfigModalChange={() => {}}
-        />
-      </MemoryRouter>
-    );
-  }
-
-  return render(<Host />);
+  return render(<Host initialPanel={initialPanel} />);
 }
 
 describe("PanelWrapper header metadata", () => {

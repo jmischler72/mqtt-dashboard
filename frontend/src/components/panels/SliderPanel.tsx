@@ -1,43 +1,43 @@
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MdTune } from "react-icons/md";
 import { RiErrorWarningLine, RiLoader4Line, RiTimeLine } from "react-icons/ri";
-import { useWebSocket } from "../../hooks/useWebSocket";
-import { usePanelSize } from "../../hooks/usePanelSize";
 import { api } from "../../api/client";
 import type { BrokerStatus } from "../../hooks/useBrokers";
+import { usePanelSize } from "../../hooks/usePanelSize";
+import { useWebSocket } from "../../hooks/useWebSocket";
 import {
   BrokerTopicCard,
+  brokerPresence,
+  brokerRules,
   ConfigCard,
   ConfigGroup,
   DisclosureCard,
+  defaultBrokerId,
   FieldRow,
   NumberRangeRow,
   PanelConfigModal,
   PayloadBuilder,
   PayloadSummary,
   PublishOptionsCard,
-  ReadBackSwitch,
-  brokerPresence,
-  brokerRules,
-  defaultBrokerId,
   payloadRules,
+  ReadBackSwitch,
   rangeRules,
   topicRules,
   useConfigValidation,
 } from "./config";
 import {
-  VALUE_TOKEN,
   effectiveReadTemplate,
   renderPayload,
+  VALUE_TOKEN,
 } from "./payloadShape";
 import {
   clampToRange,
-  normalizeRange,
-  parseSliderValue,
-  valueToFraction,
   DEFAULT_MAX,
   DEFAULT_MIN,
   DEFAULT_STEP,
+  normalizeRange,
+  parseSliderValue,
+  valueToFraction,
 } from "./sliderUtils";
 
 /** How long to wait for the state topic to confirm a write before giving up. */
@@ -530,6 +530,7 @@ function SliderRuntime({ panelId, brokerId, config }: SliderPanelProps) {
   useEffect(() => clearPendingTimer, []);
 
   // Seed the last known value from history so a reload isn't blank
+  // biome-ignore lint/correctness/useExhaustiveDependencies: applyIncomingValue reads latest config on topic/template changes
   useEffect(() => {
     if (!stateBrokerId || !stateTopic) return;
 
@@ -554,7 +555,6 @@ function SliderRuntime({ panelId, brokerId, config }: SliderPanelProps) {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stateBrokerId, stateTopic, readTemplate]);
 
   // Live updates

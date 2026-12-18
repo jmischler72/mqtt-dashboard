@@ -1,5 +1,5 @@
-import { VALUE_TOKEN, readValue, templateFromValueKey } from "./payloadShape";
 import type { PayloadDataType } from "./payloadShape";
+import { readValue, templateFromValueKey, VALUE_TOKEN } from "./payloadShape";
 
 export interface ParsedResult {
   parsedValue: string | number | boolean;

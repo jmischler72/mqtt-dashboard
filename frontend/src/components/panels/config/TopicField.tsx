@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import {
   RiCloseLine as CloseIcon,
-  RiSearchLine as SearchIcon,
-  RiMessage3Line,
   RiHashtag,
+  RiMessage3Line,
+  RiSearchLine as SearchIcon,
 } from "react-icons/ri";
 import { useTopicMessages } from "../../../hooks/useTopicMessages";
 

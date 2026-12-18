@@ -1,6 +1,6 @@
 import { useState } from "react";
-import ReactMarkdown from "react-markdown";
 import { MdNotes } from "react-icons/md";
+import ReactMarkdown from "react-markdown";
 import {
   ConfigCard,
   ConfigGroup,

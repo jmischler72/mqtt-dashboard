@@ -1,26 +1,26 @@
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MdSmartButton } from "react-icons/md";
 import { api } from "../../api/client";
 import type { BrokerStatus } from "../../hooks/useBrokers";
+import { usePanelSize } from "../../hooks/usePanelSize";
 import {
   BrokerTopicCard,
+  brokerPresence,
+  brokerRules,
   ConfigCard,
   ConfigGroup,
   DisclosureCard,
+  defaultBrokerId,
   FieldRow,
   PanelConfigModal,
   PayloadBuilder,
   PayloadSummary,
   PublishOptionsCard,
-  SwitchRow,
-  brokerPresence,
-  brokerRules,
-  defaultBrokerId,
   payloadRules,
+  SwitchRow,
   topicRules,
   useConfigValidation,
 } from "./config";
-import { usePanelSize } from "../../hooks/usePanelSize";
 
 export interface ButtonConfig {
   label?: string;

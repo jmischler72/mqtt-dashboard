@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { appPath } from "../runtime";
 
 interface UseWebSocketOptions {
@@ -60,7 +60,9 @@ class WSConnectionManager {
     socket.onopen = () => {
       this.isConnecting = false;
       this.backoff = 1000;
-      this.listeners.forEach((l) => l.onOpen?.());
+      this.listeners.forEach((l) => {
+        l.onOpen?.();
+      });
       // Re-send all active subscriptions on connect / reconnect
       this.activeSubscriptions.forEach((sub) => {
         socket.send(JSON.stringify(sub));
@@ -101,7 +103,9 @@ class WSConnectionManager {
     socket.onclose = () => {
       this.isConnecting = false;
       this.socket = null;
-      this.listeners.forEach((l) => l.onClose?.());
+      this.listeners.forEach((l) => {
+        l.onClose?.();
+      });
       if (this.listeners.size > 0) {
         this.reconnectTimeout = setTimeout(() => {
           this.backoff = Math.min(this.backoff * 2, 30000);

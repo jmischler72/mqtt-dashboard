@@ -1,33 +1,33 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link } from "react-router-dom";
 import {
   MdAutoMode,
-  MdSearch,
-  MdRefresh,
-  MdContentCopy,
   MdCheck,
+  MdContentCopy,
   MdLayers,
+  MdRefresh,
   MdSchedule,
+  MdSearch,
 } from "react-icons/md";
 import {
-  RiServerLine,
-  RiHashtag,
-  RiExternalLinkLine,
-  RiArrowUpLine,
   RiArrowDownLine,
   RiArrowUpDownLine,
-  RiFilter3Line,
-  RiFilter3Fill,
+  RiArrowUpLine,
   RiCloseLine,
+  RiExternalLinkLine,
+  RiFilter3Fill,
+  RiFilter3Line,
+  RiHashtag,
+  RiServerLine,
 } from "react-icons/ri";
-import { api, type AutomationItem } from "../api/client";
-import { PRESETS, describeCron } from "../components/panels/cronUtils";
+import { Link } from "react-router-dom";
+import { type AutomationItem, api } from "../api/client";
+import { describeCron, PRESETS } from "../components/panels/cronUtils";
 import { formatConditionSummary } from "../components/panels/logicUtils";
 import {
-  TOKEN_LABEL,
   hasAnyToken,
   parseTemplateChunks,
+  TOKEN_LABEL,
 } from "../components/panels/payloadShape";
 
 function renderPayloadWithChips(payload?: string, allowChips = true) {

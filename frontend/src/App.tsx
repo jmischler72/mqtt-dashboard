@@ -1,12 +1,12 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout";
-import DashboardPage from "./pages/DashboardPage";
-import ConfigPage from "./pages/ConfigPage";
-import ExplorerPage from "./pages/ExplorerPage";
-import AutomationsPage from "./pages/AutomationsPage";
-import LoginPage from "./pages/LoginPage";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext";
+import AutomationsPage from "./pages/AutomationsPage";
+import ConfigPage from "./pages/ConfigPage";
+import DashboardPage from "./pages/DashboardPage";
+import ExplorerPage from "./pages/ExplorerPage";
+import LoginPage from "./pages/LoginPage";
 import { basePath } from "./runtime";
 
 export default function App() {

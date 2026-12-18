@@ -1,8 +1,8 @@
-import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import PayloadBuilder from "./PayloadBuilder";
 import { VALUE_TOKEN } from "../payloadShape";
+import PayloadBuilder from "./PayloadBuilder";
 
 afterEach(cleanup);
 

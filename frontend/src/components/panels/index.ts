@@ -1,19 +1,19 @@
-import { registerPanel } from "./registry";
 import {
-  gaugePanelDefinition,
-  logPanelDefinition,
-  graphPanelDefinition,
   brokerStatsPanelDefinition,
   buttonPanelDefinition,
-  inputPanelDefinition,
   cronPanelDefinition,
+  gaugePanelDefinition,
+  graphPanelDefinition,
+  imagePanelDefinition,
+  inputPanelDefinition,
   logicPanelDefinition,
-  togglePanelDefinition,
+  logPanelDefinition,
+  separatorPanelDefinition,
   sliderPanelDefinition,
   textPanelDefinition,
-  separatorPanelDefinition,
-  imagePanelDefinition,
+  togglePanelDefinition,
 } from "./definitions";
+import { registerPanel } from "./registry";
 
 // Register all built-in panels
 registerPanel(gaugePanelDefinition);
@@ -30,9 +30,9 @@ registerPanel(textPanelDefinition);
 registerPanel(separatorPanelDefinition);
 registerPanel(imagePanelDefinition);
 
-export * from "./types";
-export * from "./registry";
-export * from "./definitions";
-export { default as PanelPreviewCard } from "./PanelPreviewCard";
-export { default as PanelEmptyState } from "./PanelEmptyState";
 export * from "./config";
+export * from "./definitions";
+export { default as PanelEmptyState } from "./PanelEmptyState";
+export { default as PanelPreviewCard } from "./PanelPreviewCard";
+export * from "./registry";
+export * from "./types";

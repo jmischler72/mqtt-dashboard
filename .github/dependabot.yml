@@ -26,8 +26,6 @@ updates:
       react-ecosystem:
         patterns:
           - "react*"
-          - "eslint*"
-          - "typescript-eslint*"
       types:
         patterns:
           - "@types/*"

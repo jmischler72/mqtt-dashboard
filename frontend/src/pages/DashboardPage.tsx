@@ -1,16 +1,18 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactGridLayout from "react-grid-layout";
-import { useOutletContext, useSearchParams } from "react-router-dom";
 import { MdAdd } from "react-icons/md";
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+import { useOutletContext, useSearchParams } from "react-router-dom";
+
+// biome-ignore lint/suspicious/noExplicitAny: react-grid-layout default export typing mismatch
 const RGL = ReactGridLayout as any;
+
 import { api } from "../api/client";
-import PanelWrapper from "../components/PanelWrapper";
+import type { Dashboard } from "../components/DashboardSelector";
 import PanelLibraryModal from "../components/PanelLibraryModal";
+import PanelWrapper from "../components/PanelWrapper";
 import { getPanelDefinition } from "../components/panels";
 import type { BrokerStatus } from "../hooks/useBrokers";
 import { useIsMobile } from "../hooks/useIsMobile";
-import type { Dashboard } from "../components/DashboardSelector";
 
 type GridLayout = {
   i: string;

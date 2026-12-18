@@ -1,13 +1,13 @@
 import {
   forwardRef,
+  type TextareaHTMLAttributes,
   useCallback,
   useEffect,
   useImperativeHandle,
   useRef,
-  type TextareaHTMLAttributes,
 } from "react";
 import { RiCloseLine } from "react-icons/ri";
-import { parseTemplateChunks, type ParsedChunk } from "../payloadShape";
+import { type ParsedChunk, parseTemplateChunks } from "../payloadShape";
 
 export interface HighlightedTextareaHandle {
   focus: () => void;
@@ -15,10 +15,11 @@ export interface HighlightedTextareaHandle {
   setSelection: (start: number, end: number) => void;
 }
 
-export interface HighlightedTextareaProps extends Omit<
-  TextareaHTMLAttributes<HTMLTextAreaElement>,
-  "value" | "onChange"
-> {
+export interface HighlightedTextareaProps
+  extends Omit<
+    TextareaHTMLAttributes<HTMLTextAreaElement>,
+    "value" | "onChange"
+  > {
   value: string;
   onChange: (value: string) => void;
   onSelectionChange?: (selection: { start: number; end: number }) => void;
