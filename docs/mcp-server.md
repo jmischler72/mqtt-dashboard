@@ -140,11 +140,12 @@ When authenticated, SSE clients can provide the token in headers or via the quer
 
 ## 🧰 Exposed MCP Tools Reference
 
-The server exposes 10 specialized tools covering broker inspection, payload sampling, panel schemas, and dashboard CRUD operations:
+The server exposes 11 specialized tools covering broker management, payload sampling, panel schemas, and dashboard CRUD operations:
 
 | Tool | Purpose | Key Arguments |
 |---|---|---|
 | **`list_brokers`** | List configured MQTT brokers, enabled status, host/port, and live connection health. | _None_ |
+| **`create_broker`** | Create and configure a new MQTT broker (plain TCP, password auth, TLS, or mTLS) and connect it immediately if enabled. | `name` (req), `host` (req), `port` (opt), `is_enabled` (opt, default `true`), `auth_mode`, `username`, `password`, `tls_enabled`, `tls_skip_verify`, `ca_cert`, `client_cert`, `client_key` |
 | **`explore_topics`** | Scan retained and active MQTT topics captured on a broker with message counts and recent sample payloads. | `broker_id` (opt), `filter` (opt, wildcard like `sensors/#`), `limit` |
 | **`sample_topic_payload`** | Fetch recent messages for a specific topic or wildcard to inspect exact JSON structure, keys, and values. | `topic` (req), `broker_id` (opt), `limit` |
 | **`get_panel_schema`** | Return complete specification for all 13 panel types, `{value}` shaping syntax, and 12-column grid layout rules. | `panel_type` (opt, e.g. `'gauge'`, `'toggle'`) |

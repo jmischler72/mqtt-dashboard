@@ -65,7 +65,7 @@ func (h *BrokerHandler) CreateBroker(w http.ResponseWriter, r *http.Request) {
 		ClientID      string `json:"client_id"`
 		Username      string `json:"username"`
 		Password      string `json:"password"`
-		IsEnabled     bool   `json:"is_enabled"`
+		IsEnabled     *bool  `json:"is_enabled"`
 		AuthMode      string `json:"auth_mode"`
 		TLSEnabled    bool   `json:"tls_enabled"`
 		TLSSkipVerify bool   `json:"tls_skip_verify"`
@@ -94,6 +94,11 @@ func (h *BrokerHandler) CreateBroker(w http.ResponseWriter, r *http.Request) {
 		req.AuthMode = "none"
 	}
 
+	isEnabled := true
+	if req.IsEnabled != nil {
+		isEnabled = *req.IsEnabled
+	}
+
 	var maxOrder int
 	h.db.QueryRow(`SELECT COALESCE(MAX(sort_order), -1) FROM mqtt_brokers`).Scan(&maxOrder) //nolint
 
@@ -105,7 +110,7 @@ func (h *BrokerHandler) CreateBroker(w http.ResponseWriter, r *http.Request) {
 		ClientID:      req.ClientID,
 		Username:      req.Username,
 		Password:      req.Password,
-		IsEnabled:     req.IsEnabled,
+		IsEnabled:     isEnabled,
 		SortOrder:     maxOrder + 1,
 		AuthMode:      req.AuthMode,
 		TLSEnabled:    req.TLSEnabled,

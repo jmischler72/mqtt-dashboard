@@ -479,7 +479,7 @@ func (s *Server) dispatch(ctx context.Context, req jsonRPCRequest) *jsonRPCRespo
 					"name":    ServerName,
 					"version": s.version,
 				},
-				"instructions": "Use mqtt-dashboard MCP tools to inspect connected MQTT brokers, discover live topics and payload shapes, or design and create complete IoT dashboards from natural language descriptions. Call get_panel_schema first when designing a dashboard to learn the 13 panel types, {value} payload shaping syntax, and 12-column grid layout rules.",
+				"instructions": "Use mqtt-dashboard MCP tools to inspect or create MQTT brokers, discover live topics and payload shapes, or design and create complete IoT dashboards from natural language descriptions. Call get_panel_schema first when designing a dashboard to learn the 13 panel types, {value} payload shaping syntax, and 12-column grid layout rules.",
 			},
 		}
 

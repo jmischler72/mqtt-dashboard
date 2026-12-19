@@ -522,7 +522,7 @@ export default function ConfigPage() {
         name: "New Broker",
         host: "localhost",
         port: "1883",
-        is_enabled: false,
+        is_enabled: true,
         auth_mode: "none",
       });
       setBrokers((prev) => [...prev, created]);

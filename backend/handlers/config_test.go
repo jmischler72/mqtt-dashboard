@@ -123,6 +123,35 @@ func TestCreateBroker_Success(t *testing.T) {
 	}
 }
 
+func TestCreateBroker_DefaultEnabled(t *testing.T) {
+	db := setupTestDB(t)
+	reg := newMockRegistry()
+	h := handlers.NewBrokerHandler(db, reg)
+	r := newBrokerRouter(h)
+
+	body := jsonBody(t, map[string]any{
+		"name": "Default Enabled",
+		"host": "localhost",
+		"port": "1883",
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/brokers", body)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201; body=%s", rec.Code, rec.Body.String())
+	}
+	var b models.MQTTBroker
+	decodeJSON(t, rec.Body, &b)
+	if !b.IsEnabled {
+		t.Errorf("is_enabled = false, want true by default")
+	}
+	if b.Status == "DISABLED" {
+		t.Errorf("status = %q, want active connection status", b.Status)
+	}
+}
+
 func TestCreateBroker_Disabled(t *testing.T) {
 	db := setupTestDB(t)
 	reg := newMockRegistry()
