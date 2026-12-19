@@ -17,6 +17,8 @@ tasks:
   frontend:build:
     summary: Build the React frontend and copy it into backend/dist
     run: once
+    status:
+      - '[ "{{.SKIP_FRONTEND}}" = "true" ]'
     cmds:
       - npm --prefix frontend ci
       - npm --prefix frontend run build

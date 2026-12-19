@@ -133,6 +133,9 @@ jobs:
           - os: windows
             arch: amd64
             runner: ubuntu-latest
+          - os: windows
+            arch: arm64
+            runner: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
@@ -262,6 +265,7 @@ jobs:
           | Platform | Architecture | Downloads |
           | --- | --- | --- |
           | **Windows** | \`amd64\` (x64) | [Installer (\`-setup.exe\`)](${BASE_URL}/mqtt-dashboard_${VERSION}_windows_amd64-setup.exe) · [Portable (\`.exe\`)](${BASE_URL}/mqtt-dashboard_${VERSION}_windows_amd64.exe) |
+          | **Windows** | \`arm64\` | [Installer (\`-setup.exe\`)](${BASE_URL}/mqtt-dashboard_${VERSION}_windows_arm64-setup.exe) · [Portable (\`.exe\`)](${BASE_URL}/mqtt-dashboard_${VERSION}_windows_arm64.exe) |
           | **macOS** | Universal (Apple Silicon & Intel) | [Disk Image (\`.dmg\`)](${BASE_URL}/mqtt-dashboard_${VERSION}_darwin_universal.dmg) |
           | **Linux** | \`amd64\` (x64) | [AppImage](${BASE_URL}/mqtt-dashboard_${VERSION}_linux_amd64.AppImage) · [Debian/Ubuntu (\`.deb\`)](${BASE_URL}/mqtt-dashboard_${VERSION}_linux_amd64.deb) |
           | **Linux** | \`arm64\` | [AppImage](${BASE_URL}/mqtt-dashboard_${VERSION}_linux_arm64.AppImage) · [Debian/Ubuntu (\`.deb\`)](${BASE_URL}/mqtt-dashboard_${VERSION}_linux_arm64.deb) |
