@@ -12,3 +12,9 @@ config.toml
 seed.json
 .DS_Store
 .agents/
+
+# Desktop build artifacts
+bin/
+backend/*.syso
+build/darwin/icons.icns
+build/linux/AppDir/

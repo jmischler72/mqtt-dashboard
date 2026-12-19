@@ -1,3 +1,4 @@
+import { desktopBridge, isWailsDesktop } from "../desktop/bridge";
 import type { Panel } from "../pages/DashboardPage";
 
 export const EXPORT_TYPE = "mqtt-dashboard-export";
@@ -66,16 +67,33 @@ export function buildDashboardExport(
   };
 }
 
-/** Serialize and trigger a browser download of the dashboard as JSON. */
-export function exportDashboard(name: string, panels: Panel[]): void {
+/** Serialize and export the dashboard as JSON (native save dialog on desktop, Blob download in browser). */
+export async function exportDashboard(
+  name: string,
+  panels: Panel[],
+): Promise<void> {
   const envelope = buildDashboardExport(name, panels);
-  const blob = new Blob([JSON.stringify(envelope, null, 2)], {
+  const json = JSON.stringify(envelope, null, 2);
+  const filename = `${slugify(name)}.json`;
+
+  if (isWailsDesktop()) {
+    await desktopBridge.saveTextFile({
+      title: "Export Dashboard",
+      defaultFilename: filename,
+      filterName: "JSON Files (*.json)",
+      filterPattern: "*.json",
+      content: json,
+    });
+    return;
+  }
+
+  const blob = new Blob([json], {
     type: "application/json",
   });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `${slugify(name)}.json`;
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();

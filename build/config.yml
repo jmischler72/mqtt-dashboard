@@ -1,0 +1,13 @@
+version: '3'
+
+info:
+  companyName: "jmischler72"
+  productName: "MQTT Dashboard"
+  productIdentifier: "com.jmischler72.mqtt-dashboard"
+  description: "Lightweight MQTT dashboard and topic explorer for IoT developers"
+  copyright: "© jmischler72"
+  comments: "Built with Wails v3"
+  version: "0.0.0"
+
+build:
+  outputfilename: "mqtt-dashboard"

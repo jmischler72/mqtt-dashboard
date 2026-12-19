@@ -49,7 +49,19 @@ Existing tools are either **purely ephemeral topic viewers** (where configuratio
 
 ## 🚀 Quick Start
 
-### 🐳 Option A: Docker (Recommended)
+### 🖥️ Option A: Desktop App (Windows, macOS, Linux)
+
+Download the native desktop app from **[GitHub Releases](https://github.com/jmischler72/mqtt-dashboard/releases)** — zero open ports by default, native file pickers, and on-demand localhost MCP:
+
+- **Windows**: `mqtt-dashboard_<version>_windows_amd64-setup.exe` (installer) or portable `.exe`
+- **macOS**: `mqtt-dashboard_<version>_darwin_universal.dmg` (Apple Silicon & Intel)
+- **Linux**: `mqtt-dashboard_<version>_linux_amd64.AppImage` or `.deb`
+
+Data is stored automatically in your OS user config directory (`%APPDATA%\mqtt-dashboard`, `~/Library/Application Support/mqtt-dashboard`, or `~/.config/mqtt-dashboard`).
+
+---
+
+### 🐳 Option B: Docker (Self-Hosted)
 
 Run the lightweight container and connect to your broker via the web UI:
 
@@ -66,13 +78,13 @@ docker run -d \
 
 ---
 
-### 📦 Option B: Standalone Binary (Linux, macOS, Windows)
+### 📦 Option C: Standalone Server Binary (Linux, macOS, Windows)
 
-No Docker or Node.js required. Download the single executable for your platform from **[GitHub Releases](https://github.com/jmischler72/mqtt-dashboard/releases)** and run:
+No Docker or Node.js required. Download the headless `mqtt-dashboard-server` archive for your platform from **[GitHub Releases](https://github.com/jmischler72/mqtt-dashboard/releases)** and run:
 
 ```bash
 # Example for Linux / macOS
-./mqtt-dashboard
+./mqtt-dashboard-server
 ```
 
 Open **[http://localhost:8080](http://localhost:8080)** and start building!

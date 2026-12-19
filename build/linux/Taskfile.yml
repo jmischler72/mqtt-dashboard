@@ -1,0 +1,50 @@
+version: '3'
+
+tasks:
+  build:
+    summary: Build Linux desktop executable (mqtt-dashboard)
+    run: once
+    deps:
+      - task: :frontend:build
+    cmds:
+      - mkdir -p {{.BIN_DIR}}
+      - |
+        cd backend && \
+        CGO_ENABLED=1 GOOS=linux GOARCH={{.GOARCH | default "amd64"}} \
+        go build -tags "desktop,production,gtk3" -trimpath \
+          -ldflags "-s -w -X main.version={{.VERSION}}" \
+          -o "../{{.BIN_DIR}}/mqtt-dashboard" .
+
+  create:appimage:
+    summary: Package Linux .AppImage
+    deps: [build]
+    cmds:
+      - rm -rf build/linux/AppDir
+      - mkdir -p build/linux/AppDir/usr/bin build/linux/AppDir/usr/share/applications build/linux/AppDir/usr/share/icons/hicolor/256x256/apps
+      - cp "{{.BIN_DIR}}/mqtt-dashboard" build/linux/AppDir/usr/bin/mqtt-dashboard
+      - chmod +x build/linux/AppDir/usr/bin/mqtt-dashboard
+      - cp build/linux/mqtt-dashboard.desktop build/linux/AppDir/mqtt-dashboard.desktop
+      - cp build/linux/mqtt-dashboard.desktop build/linux/AppDir/usr/share/applications/mqtt-dashboard.desktop
+      - cp build/appicon.png build/linux/AppDir/mqtt-dashboard.png
+      - cp build/appicon.png build/linux/AppDir/usr/share/icons/hicolor/256x256/apps/mqtt-dashboard.png
+      - |
+        cat <<'EOF' > build/linux/AppDir/AppRun
+        #!/bin/sh
+        HERE="$(dirname "$(readlink -f "${0}")")"
+        exec "${HERE}/usr/bin/mqtt-dashboard" "$@"
+        EOF
+        chmod +x build/linux/AppDir/AppRun
+      - ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 appimagetool build/linux/AppDir "{{.BIN_DIR}}/mqtt-dashboard_{{.VERSION}}_linux_{{.GOARCH | default "amd64"}}.AppImage"
+      - rm -rf build/linux/AppDir
+
+  create:deb:
+    summary: Package Linux .deb via nFPM
+    deps: [build]
+    env:
+      VERSION: '{{.VERSION}}'
+    cmds:
+      - nfpm package -p deb -f build/linux/nfpm/nfpm.yaml -t "{{.BIN_DIR}}/mqtt-dashboard_{{.VERSION}}_linux_{{.GOARCH | default "amd64"}}.deb"
+
+  package:
+    summary: Build Linux .AppImage and .deb packages
+    deps: [create:appimage, create:deb]

@@ -14,6 +14,7 @@ import {
   type DashboardTemplate,
   templateToImportPayload,
 } from "../data/dashboardTemplates";
+import { desktopBridge, isWailsDesktop } from "../desktop/bridge";
 import type { Panel } from "../pages/DashboardPage";
 import {
   buildDashboardExport,
@@ -34,6 +35,7 @@ interface Props {
   onCreate: (d: Dashboard) => void;
   onRename: (d: Dashboard) => void;
   onDelete: (id: string) => void;
+  onRefresh?: () => void;
 }
 
 export default function DashboardSelector({
@@ -43,6 +45,7 @@ export default function DashboardSelector({
   onCreate,
   onRename,
   onDelete,
+  onRefresh,
 }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
@@ -93,6 +96,9 @@ export default function DashboardSelector({
 
   const openMenu = () => {
     setQuery("");
+    if (!menuOpen) {
+      onRefresh?.();
+    }
     setMenuOpen((o) => !o);
   };
 
@@ -133,8 +139,49 @@ export default function DashboardSelector({
     setMenuOpen(false);
   };
 
-  const openImport = () => {
+  const importDashboardText = async (text: string) => {
+    if (busy) return;
+    setBusy(true);
+    setImportError(null);
+    try {
+      const { name, panels } = parseDashboardImport(text);
+      const d = await api.post<Dashboard>("/api/dashboards/import", {
+        type: "mqtt-dashboard-export",
+        version: 1,
+        name,
+        panels,
+      });
+      onCreate(d);
+    } catch (error) {
+      setImportError(
+        error instanceof Error ? error.message : "Failed to import dashboard.",
+      );
+      // Surface the error inside the create modal so it's visible.
+      setCreateOpen(true);
+    }
+    setBusy(false);
+  };
+
+  const openImport = async () => {
     setMenuOpen(false);
+    if (isWailsDesktop()) {
+      try {
+        const res = await desktopBridge.openTextFile({
+          title: "Import Dashboard",
+          filterName: "JSON Files (*.json)",
+          filterPattern: "*.json",
+        });
+        if (!res.cancelled && res.content) {
+          await importDashboardText(res.content);
+        }
+      } catch (error) {
+        setImportError(
+          error instanceof Error ? error.message : "Failed to open file.",
+        );
+        setCreateOpen(true);
+      }
+      return;
+    }
     importInputRef.current?.click();
   };
 
@@ -176,26 +223,8 @@ export default function DashboardSelector({
     const file = e.target.files?.[0];
     e.target.value = ""; // allow re-importing the same file
     if (!file || busy) return;
-    setBusy(true);
-    setImportError(null);
-    try {
-      const text = await file.text();
-      const { name, panels } = parseDashboardImport(text);
-      const d = await api.post<Dashboard>("/api/dashboards/import", {
-        type: "mqtt-dashboard-export",
-        version: 1,
-        name,
-        panels,
-      });
-      onCreate(d);
-    } catch (error) {
-      setImportError(
-        error instanceof Error ? error.message : "Failed to import dashboard.",
-      );
-      // Surface the error inside the create modal so it's visible.
-      setCreateOpen(true);
-    }
-    setBusy(false);
+    const text = await file.text();
+    await importDashboardText(text);
   };
 
   const handleExport = async () => {
@@ -205,7 +234,7 @@ export default function DashboardSelector({
       const panels = await api.get<Panel[]>(
         `/api/layouts?dashboard_id=${activeDashboardId}`,
       );
-      exportDashboard(activeDashboard.name, panels);
+      await exportDashboard(activeDashboard.name, panels);
     } catch (error) {
       void error;
     }

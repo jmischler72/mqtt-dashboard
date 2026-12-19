@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"crypto/rand"
 	"database/sql"
 	"embed"
@@ -13,25 +12,22 @@ import (
 	"io/fs"
 	"log/slog"
 	"net"
+	"net/http"
+	"path"
+	"strings"
+	"time"
+
 	"mqtt-dashboard/config"
 	"mqtt-dashboard/cron"
-	"mqtt-dashboard/db"
 	"mqtt-dashboard/demo"
 	"mqtt-dashboard/handlers"
 	"mqtt-dashboard/logic"
 	"mqtt-dashboard/mcp"
+	mqttclient "mqtt-dashboard/mqtt"
 	"mqtt-dashboard/ws"
-	"net/http"
-	"os"
-	"path"
-	"path/filepath"
-	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/httplog/v3"
-
-	mqttclient "mqtt-dashboard/mqtt"
 )
 
 //go:embed dist/*
@@ -39,116 +35,25 @@ var embeddedFiles embed.FS
 
 var version = "dev"
 
+type routerHooks struct {
+	onMCPStateChange func(bool)
+	onMCPServerReady func(*mcp.Server)
+}
+
+type hookedMCPStateSetter struct {
+	inner    handlers.MCPStateSetter
+	callback func(bool)
+}
+
+func (h hookedMCPStateSetter) SetEnabled(v bool) {
+	h.inner.SetEnabled(v)
+	if h.callback != nil {
+		h.callback(v)
+	}
+}
+
 func main() {
-	runtimeConfig, err := config.LoadRuntimeConfig()
-	if err != nil {
-		slog.Error("load runtime config", "err", err)
-		os.Exit(1)
-	}
-
-	// --- Configure slog ---
-	logLevel := new(slog.LevelVar)
-	logLevel.Set(slog.LevelInfo)
-	if lvl := runtimeConfig.LogLevel; lvl != "" {
-		if err := logLevel.UnmarshalText([]byte(lvl)); err != nil {
-			slog.Warn("invalid LOG_LEVEL, defaulting to info", "value", lvl)
-		}
-	}
-	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: logLevel})))
-
-	// --- Init database ---
-	if err := os.MkdirAll(runtimeConfig.DataDir, 0o750); err != nil {
-		slog.Error("create data dir", "err", err)
-		os.Exit(1)
-	}
-	database, err := db.InitDB(filepath.Join(runtimeConfig.DataDir, "mqtt-dashboard.db"))
-	if err != nil {
-		slog.Error("init db", "err", err)
-		os.Exit(1)
-	}
-	defer database.Close()
-
-	// --- Seed Brokers from Config File (if configured) ---
-	config.SeedBrokersFromPath(database, runtimeConfig.SeedConfigFile)
-
-	// --- Init broker registry ---
-	registry := mqttclient.NewRegistry(database)
-	registry.StartHistoryWriter()
-	defer registry.StopHistoryWriter()
-	initRegistrySettings(database, registry)
-	mqttclient.AutoConnectFromDB(database, registry)
-
-	// --- Init Cron scheduler ---
-	scheduler, err := cron.NewScheduler(registry)
-	if err != nil {
-		slog.Error("init scheduler", "err", err)
-		os.Exit(1)
-	}
-	scheduler.Start()
-	defer scheduler.Stop()
-	cron.LoadJobsFromDB(database, scheduler)
-	if err := scheduler.StartPruningJob(database); err != nil {
-		slog.Error("start pruning job", "err", err)
-	}
-
-	// --- Init Logic engine ---
-	logicEngine := logic.NewEngine(registry, logic.WithOnTrip(func(panelID string) {
-		row := database.QueryRow(`SELECT COALESCE(config_json, '{}') FROM dashboard_layouts WHERE id = ?`, panelID)
-		var cfgStr string
-		if err := row.Scan(&cfgStr); err == nil {
-			var cfgMap map[string]any
-			if err := json.Unmarshal([]byte(cfgStr), &cfgMap); err == nil && cfgMap != nil {
-				cfgMap["enabled"] = false
-				if b, err := json.Marshal(cfgMap); err == nil {
-					_, _ = database.Exec(`UPDATE dashboard_layouts SET config_json = ? WHERE id = ?`, string(b), panelID)
-				}
-			}
-		}
-	}))
-	defer logicEngine.Stop()
-	logic.LoadRulesFromDB(database, logicEngine)
-
-	// --- Init WebSocket hub ---
-	wsHub := ws.NewHub(registry, database)
-
-	// --- Optional CLI Stdio MCP Mode ---
-	if len(os.Args) > 1 && (os.Args[1] == "mcp" || os.Args[1] == "--mcp-stdio") {
-		mcpServer := mcp.NewServer(database, registry, scheduler, logicEngine, wsHub, version, runtimeConfig.BasePath)
-		slog.Info("mcp stdio server starting", "version", version, "data_dir", runtimeConfig.DataDir)
-		if err := mcpServer.ServeStdio(context.Background(), os.Stdin, os.Stdout); err != nil {
-			slog.Error("mcp stdio server", "err", err)
-			os.Exit(1)
-		}
-		return
-	}
-
-	// --- Demo Mode Auto-Reset ---
-	if runtimeConfig.DemoMode {
-		cronExpr := os.Getenv("MQTT_DASHBOARD_DEMO_RESET_CRON")
-		if err := demo.SetupAutoReset(database, registry, scheduler, logicEngine, wsHub, runtimeConfig.SeedConfigFile, cronExpr); err != nil {
-			slog.Error("setup demo auto-reset", "err", err)
-		}
-	}
-
-	var frontendFS fs.FS
-	if os.Getenv("APP_ENV") != "development" {
-		var err error
-		frontendFS, err = fs.Sub(embeddedFiles, "dist")
-		if err != nil {
-			slog.Error("embed dist", "err", err)
-			os.Exit(1)
-		}
-	}
-
-	r := buildRouter(database, registry, scheduler, logicEngine, wsHub, runtimeConfig.DataDir, frontendFS, runtimeConfig.BasePath, runtimeConfig)
-
-	serverURL := formatServerURL(runtimeConfig.HTTPAddr, runtimeConfig.BasePath)
-	printBanner(os.Stderr, version, serverURL, runtimeConfig.DataDir, runtimeConfig.DemoMode, runtimeConfig.MCPEnabled, runtimeConfig.AuthEnabled(), runtimeConfig.AuthUsername)
-	slog.Info("server starting", "version", version, "url", serverURL, "addr", runtimeConfig.HTTPAddr, "data_dir", runtimeConfig.DataDir, "demo_mode", runtimeConfig.DemoMode, "mcp_enabled", runtimeConfig.MCPEnabled, "auth_enabled", runtimeConfig.AuthEnabled())
-	if err := http.ListenAndServe(runtimeConfig.HTTPAddr, r); err != nil {
-		slog.Error("server", "err", err)
-		os.Exit(1)
-	}
+	runApp()
 }
 
 func printBanner(w io.Writer, version, serverURL, dataDir string, demoMode bool, opts ...any) {
@@ -211,13 +116,15 @@ func formatServerURL(addr, basePath string) string {
 
 func buildRouter(database *sql.DB, registry *mqttclient.BrokerRegistry, scheduler *cron.Scheduler, logicEngine logic.LogicEngine, wsHub *ws.Hub, dataDir string, frontendFS fs.FS, basePath string, opts ...any) http.Handler {
 	var (
-		isDemo       bool
-		logRequests  bool
-		mcpEnabled   bool
-		authUsername string
-		authPassword string
-		authDuration time.Duration
-		mcpToken     string
+		isDemo           bool
+		logRequests      bool
+		mcpEnabled       bool
+		authUsername     string
+		authPassword     string
+		authDuration     time.Duration
+		mcpToken         string
+		onMCPStateChange func(bool)
+		onMCPServerReady func(*mcp.Server)
 	)
 
 	if len(opts) > 0 {
@@ -229,6 +136,12 @@ func buildRouter(database *sql.DB, registry *mqttclient.BrokerRegistry, schedule
 			authPassword = cfg.AuthPassword
 			authDuration = cfg.AuthSessionDuration
 			mcpToken = cfg.EffectiveMCPToken()
+			for _, extra := range opts[1:] {
+				if hooks, ok := extra.(routerHooks); ok {
+					onMCPStateChange = hooks.onMCPStateChange
+					onMCPServerReady = hooks.onMCPServerReady
+				}
+			}
 		} else {
 			if b, ok := opts[0].(bool); ok {
 				isDemo = b
@@ -314,10 +227,17 @@ func buildRouter(database *sql.DB, registry *mqttclient.BrokerRegistry, schedule
 		mcpServer.SetToken(mcpToken)
 	}
 	mcpServer.MountRoutes(app)
-	settingsH.SetMCPStateSetter(mcpServer)
+	if onMCPServerReady != nil {
+		onMCPServerReady(mcpServer)
+	}
+	var mcpSetter handlers.MCPStateSetter = mcpServer
+	if onMCPStateChange != nil {
+		mcpSetter = hookedMCPStateSetter{inner: mcpServer, callback: onMCPStateChange}
+	}
+	settingsH.SetMCPStateSetter(mcpSetter)
 	settingsH.SetMCPTokenManager(mcpServer, isFixedMCPToken)
 	if isDemo {
-		demo.SetMCPStateSetter(mcpServer)
+		demo.SetMCPStateSetter(mcpSetter)
 	}
 
 	authH := handlers.NewAuthHandler(database, authUsername, authPassword, authDuration, authPassword != "", basePath)

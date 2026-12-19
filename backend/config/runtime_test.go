@@ -379,4 +379,43 @@ token = "tomlmcp"
 	})
 }
 
+func TestDefaultDataDir_Modes(t *testing.T) {
+	if got := DefaultDataDir(ModeHeadless); got != "./data" {
+		t.Fatalf("DefaultDataDir(ModeHeadless) = %q, want './data'", got)
+	}
+
+	desktopDir := DefaultDataDir(ModeDesktop)
+	if expectedCfgDir, err := os.UserConfigDir(); err == nil && expectedCfgDir != "" {
+		want := filepath.Join(expectedCfgDir, "mqtt-dashboard")
+		if desktopDir != want {
+			t.Fatalf("DefaultDataDir(ModeDesktop) = %q, want %q", desktopDir, want)
+		}
+	} else if desktopDir != "./data" {
+		t.Fatalf("DefaultDataDir(ModeDesktop) fallback = %q, want './data'", desktopDir)
+	}
+}
+
+func TestLoadRuntimeConfigForMode_DesktopEnvOverride(t *testing.T) {
+	t.Setenv("MQTT_DASHBOARD_CONFIG", "")
+	t.Setenv("MQTT_DASHBOARD_DATA_DIR", "")
+
+	cfg, err := LoadRuntimeConfigForMode(ModeDesktop)
+	if err != nil {
+		t.Fatalf("LoadRuntimeConfigForMode(ModeDesktop): %v", err)
+	}
+	if cfg.DataDir != DefaultDataDir(ModeDesktop) {
+		t.Fatalf("DataDir = %q, want %q", cfg.DataDir, DefaultDataDir(ModeDesktop))
+	}
+
+	customDir := filepath.Join(t.TempDir(), "custom-desktop-data")
+	t.Setenv("MQTT_DASHBOARD_DATA_DIR", customDir)
+	cfg, err = LoadRuntimeConfigForMode(ModeDesktop)
+	if err != nil {
+		t.Fatalf("LoadRuntimeConfigForMode with env override: %v", err)
+	}
+	if cfg.DataDir != customDir {
+		t.Fatalf("DataDir override = %q, want %q", cfg.DataDir, customDir)
+	}
+}
+
 

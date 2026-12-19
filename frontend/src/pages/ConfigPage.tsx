@@ -17,6 +17,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   MdCheck,
   MdContentCopy,
+  MdDesktopWindows,
   MdFileUpload,
   MdKey,
   MdRefresh,
@@ -28,6 +29,7 @@ import { RiRobot2Line, RiServerLine } from "react-icons/ri";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { BrokerInfoPanel } from "../components/BrokerInfoPanel";
+import { desktopBridge, isWailsDesktop } from "../desktop/bridge";
 import { type Broker, useBrokerStatuses } from "../hooks/useBrokers";
 import { appPath } from "../runtime";
 
@@ -175,6 +177,25 @@ function CertField({
     e.target.value = "";
   };
 
+  const handleUploadClick = async () => {
+    if (isWailsDesktop()) {
+      try {
+        const res = await desktopBridge.openTextFile({
+          title: `Select ${label}`,
+          filterName: "Certificates & Keys (*.pem, *.crt, *.cer, *.key)",
+          filterPattern: "*.pem;*.crt;*.cer;*.key",
+        });
+        if (!res.cancelled) {
+          onChange(res.content);
+        }
+      } catch {
+        // Ignore cancelled or inaccessible picker errors
+      }
+      return;
+    }
+    inputRef.current?.click();
+  };
+
   return (
     <fieldset className="fieldset p-0! border-0!">
       <div className="flex items-center justify-between mb-1">
@@ -182,7 +203,7 @@ function CertField({
         <button
           type="button"
           className="btn btn-xs btn-outline gap-1"
-          onClick={() => inputRef.current?.click()}
+          onClick={handleUploadClick}
         >
           <MdFileUpload className="text-xs" />
           Upload
@@ -239,6 +260,9 @@ export default function ConfigPage() {
   const [showMcpToken, setShowMcpToken] = useState(false);
   const [regeneratingMcpToken, setRegeneratingMcpToken] = useState(false);
   const [copiedMcpKey, setCopiedMcpKey] = useState<string | null>(null);
+  const desktopMode = isWailsDesktop();
+  const [desktopDataDir, setDesktopDataDir] = useState("");
+  const [desktopMcpUrl, setDesktopMcpUrl] = useState("");
 
   const requestedBrokerId = searchParams.get("broker");
   const tabParam = searchParams.get("tab");
@@ -346,17 +370,37 @@ export default function ConfigPage() {
         void error;
       });
 
+    if (desktopMode) {
+      desktopBridge
+        .getDesktopInfo()
+        .then((info) => {
+          setDesktopDataDir(info.data_dir);
+          if (info.mcp_url) {
+            setDesktopMcpUrl(info.mcp_url);
+          }
+        })
+        .catch(() => {});
+    }
+
     api
       .getHistorySize()
       .then(({ size_bytes }) => setHistorySize(size_bytes))
       .catch(() => setHistorySize(null));
-  }, []);
+  }, [desktopMode]);
 
   const handleToggleMCP = async (enabled: boolean) => {
     setMcpSaving(true);
     try {
       await api.patch("/api/settings", { mcp_enabled: enabled });
       setMcpEnabled(enabled);
+      if (desktopMode) {
+        desktopBridge
+          .getDesktopInfo()
+          .then((info) => {
+            if (info.mcp_url) setDesktopMcpUrl(info.mcp_url);
+          })
+          .catch(() => {});
+      }
       showToast(enabled ? "MCP server enabled" : "MCP server disabled");
     } catch (error) {
       showToast(getErrorMessage(error), false);
@@ -381,8 +425,9 @@ export default function ConfigPage() {
     }
   };
 
-  const mcpEndpointUrl =
-    typeof window !== "undefined"
+  const mcpEndpointUrl = desktopMode
+    ? desktopMcpUrl || "http://127.0.0.1:8080/mcp"
+    : typeof window !== "undefined"
       ? `${window.location.origin}${appPath("/mcp")}`
       : "";
 
@@ -1034,6 +1079,54 @@ export default function ConfigPage() {
 
             {activeTab === "general" && (
               <div className="w-full max-w-4xl mx-auto flex flex-col gap-8">
+                {/* ── Desktop App (Wails only) ─────────────────────── */}
+                {desktopMode && desktopDataDir && (
+                  <div className="card bg-base-100 border border-base-300 shadow-sm">
+                    <div className="card-body p-6 sm:p-8 gap-5">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2 bg-primary/10 rounded-lg text-primary">
+                          <MdDesktopWindows className="text-xl" />
+                        </div>
+                        <div>
+                          <h2 className="card-title text-base sm:text-lg">
+                            Desktop App
+                          </h2>
+                          <p className="text-xs text-base-content/50 mt-0.5">
+                            Local data storage
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3 px-4 py-2.5 bg-base-200/50 rounded-lg border border-base-200">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] uppercase tracking-wider text-base-content/50 font-semibold">
+                            Data directory
+                          </p>
+                          <code className="font-mono text-xs text-base-content/80 truncate block select-all">
+                            {desktopDataDir}
+                          </code>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-xs btn-square tooltip tooltip-left shrink-0"
+                          data-tip={
+                            copiedMcpKey === "datadir" ? "Copied!" : "Copy path"
+                          }
+                          onClick={() =>
+                            handleCopyMcpText("datadir", desktopDataDir)
+                          }
+                        >
+                          {copiedMcpKey === "datadir" ? (
+                            <MdCheck className="text-sm text-success" />
+                          ) : (
+                            <MdContentCopy className="text-sm" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {/* ── Data Retention ───────────────────────────────── */}
                 <div className="card bg-base-100 border border-base-300 shadow-sm">
                   <div className="card-body p-6 sm:p-8 gap-6">
@@ -1175,6 +1268,34 @@ export default function ConfigPage() {
                         />
                       </label>
                     </div>
+
+                    {desktopMode && (
+                      <div className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-base-200/70 border border-base-300 text-xs text-base-content/70">
+                        <span
+                          className={`badge badge-xs font-mono shrink-0 ${
+                            mcpEnabled ? "badge-success" : "badge-neutral"
+                          }`}
+                        >
+                          {mcpEnabled ? "Localhost" : "Zero-Port"}
+                        </span>
+                        <span className="truncate">
+                          {mcpEnabled ? (
+                            <>
+                              Listening on{" "}
+                              <code className="font-mono">
+                                {mcpEndpointUrl}
+                              </code>{" "}
+                              (local machine only).
+                            </>
+                          ) : (
+                            <>
+                              No port open while disabled — enable to start a
+                              localhost-only MCP server.
+                            </>
+                          )}
+                        </span>
+                      </div>
+                    )}
 
                     {/* Prompt to AI */}
                     <div

@@ -50,18 +50,45 @@ rm -rf backend/dist
 cp -r frontend/dist backend/dist
 touch backend/dist/.gitkeep
 
-# Build the static, stripped Go binary
+# Build the static, stripped Go server binary (CGO-free)
 cd backend
-CGO_ENABLED=0 go build -ldflags="-s -w" -trimpath -o mqtt-dashboard .
+CGO_ENABLED=0 go build -ldflags="-s -w" -trimpath -o mqtt-dashboard-server .
 ```
 
 ### 4. Run the Binary
 
 ```bash
-./mqtt-dashboard
+./mqtt-dashboard-server
 ```
 
-By default, the dashboard starts on `http://localhost:8080` with data stored in `./data`.
+By default, the server starts on `http://localhost:8080` with data stored in `./data`.
+
+---
+
+## 🖥️ Building the Desktop App (Wails v3)
+
+The native desktop application uses **Wails v3** behind the `desktop` Go build tag so the standalone server remains CGO-free.
+
+### Additional Desktop Prerequisites
+
+- **[Task](https://taskfile.dev/)** (`task` v3+)
+- **Wails v3 CLI** (Windows/macOS icon & resource generation): `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0` *(on Linux without GTK4 headers, pass `-tags gtk3`)*
+- **Linux**: `libgtk-3-dev`, `libwebkit2gtk-4.1-dev`, `pkg-config` (plus `nfpm` for `.deb` and `appimagetool` for `.AppImage`)
+- **macOS**: Xcode Command Line Tools (`lipo`, `hdiutil`)
+- **Windows**: NSIS (`makensis`) for building the `-setup.exe` installer
+
+### Build & Package Commands
+
+```bash
+# Build native desktop binary into bin/mqtt-dashboard
+task build VERSION=1.0.0
+
+# Build distributable packages (.AppImage/.deb, .dmg, or -setup.exe/.exe)
+task package VERSION=1.0.0
+
+# Build the CGO-free headless server binary into bin/mqtt-dashboard-server
+task build:server VERSION=1.0.0
+```
 
 ---
 
@@ -71,16 +98,16 @@ Because `modernc.org/sqlite` does not require CGO, you can easily cross-compile 
 
 ```bash
 # Linux amd64
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -trimpath -o mqtt-dashboard-linux-amd64 .
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -trimpath -o mqtt-dashboard-server-linux-amd64 .
 
 # Linux arm64 (Raspberry Pi 4 / 5, AWS Graviton)
-GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -ldflags="-s -w" -trimpath -o mqtt-dashboard-linux-arm64 .
+GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -ldflags="-s -w" -trimpath -o mqtt-dashboard-server-linux-arm64 .
 
 # macOS Apple Silicon
-GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -ldflags="-s -w" -trimpath -o mqtt-dashboard-darwin-arm64 .
+GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -ldflags="-s -w" -trimpath -o mqtt-dashboard-server-darwin-arm64 .
 
 # Windows amd64
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -trimpath -o mqtt-dashboard-windows-amd64.exe .
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -trimpath -o mqtt-dashboard-server-windows-amd64.exe .
 ```
 
 ---

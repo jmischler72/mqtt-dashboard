@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -780,6 +781,131 @@ func TestBuildRouter_AuthIntegration(t *testing.T) {
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/brokers with cookie code = %d, want 200", rec.Code)
+	}
+}
+
+func TestAppCore_Lifecycle(t *testing.T) {
+	dataDir := filepath.Join(t.TempDir(), "core-data")
+	cfg := config.RuntimeConfig{
+		HTTPAddr: ":8080",
+		BasePath: "/",
+		DataDir:  dataDir,
+		LogLevel: "info",
+	}
+	testFS := fstest.MapFS{
+		"index.html": &fstest.MapFile{Data: []byte("<html><head></head><body>App</body></html>")},
+	}
+
+	core, err := NewAppCore(cfg, testFS, "1.0.0-test")
+	if err != nil {
+		t.Fatalf("NewAppCore: %v", err)
+	}
+	defer core.Close()
+
+	if core.Handler() == nil || core.WSHub() == nil {
+		t.Fatal("expected non-nil Handler and WSHub")
+	}
+	if core.Config().DataDir != dataDir {
+		t.Errorf("Config().DataDir = %q, want %q", core.Config().DataDir, dataDir)
+	}
+
+	// Health endpoint works through AppCore.Handler()
+	req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
+	rec := httptest.NewRecorder()
+	core.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/health = %d, want 200", rec.Code)
+	}
+
+	// Configure logging helper handles valid and invalid levels gracefully
+	configureLogging("debug")
+	configureLogging("not-a-level")
+	configureLogging("info")
+
+	// Double Close is safe
+	core.Close()
+	core.Close()
+}
+
+func TestLoopbackMCPServer_OnDemandLifecycleAndFallback(t *testing.T) {
+	// Occupy a port to verify automatic fallback to an ephemeral loopback port.
+	busyLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen busy port: %v", err)
+	}
+	defer busyLn.Close()
+
+	cfg := config.RuntimeConfig{
+		HTTPAddr: busyLn.Addr().String(),
+		BasePath: "/",
+		DataDir:  filepath.Join(t.TempDir(), "mcp-loopback-data"),
+		LogLevel: "info",
+		MCPToken: "test-desktop-token",
+	}
+	testFS := fstest.MapFS{
+		"index.html": &fstest.MapFile{Data: []byte("<html><head></head><body>App</body></html>")},
+	}
+
+	core, err := NewAppCore(cfg, testFS, "1.0.0-test")
+	if err != nil {
+		t.Fatalf("NewAppCore: %v", err)
+	}
+	defer core.Close()
+
+	// Before EnableLoopbackMCP: no loopback URL or listener.
+	if core.LoopbackMCPURL() != "" || core.LoopbackMCPRunning() {
+		t.Fatalf("expected inactive loopback MCP before EnableLoopbackMCP")
+	}
+
+	// Enable loopback MCP while MCP setting is disabled: zero ports open, preview URL set.
+	core.EnableLoopbackMCP()
+	if core.LoopbackMCPRunning() {
+		t.Fatal("expected loopback MCP not to listen while mcp_enabled=false")
+	}
+	if !strings.HasPrefix(core.LoopbackMCPURL(), "http://127.0.0.1:") {
+		t.Fatalf("unexpected preview LoopbackMCPURL: %q", core.LoopbackMCPURL())
+	}
+
+	// Toggle MCP ON via PATCH /api/settings -> starts loopback listener on free port.
+	patchOn := httptest.NewRequest(http.MethodPatch, "/api/settings", strings.NewReader(`{"mcp_enabled":true}`))
+	patchOn.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	core.Handler().ServeHTTP(rec, patchOn)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PATCH mcp_enabled=true status = %d, want 200", rec.Code)
+	}
+	if !core.LoopbackMCPRunning() {
+		t.Fatal("expected loopback MCP to be running after mcp_enabled=true")
+	}
+
+	mcpURL := core.LoopbackMCPURL()
+	if mcpURL == "http://"+busyLn.Addr().String()+"/mcp" {
+		t.Fatalf("expected fallback away from busy port, got %q", mcpURL)
+	}
+
+	// Verify real HTTP POST to the loopback MCP server succeeds with Bearer token.
+	rpcReq, _ := http.NewRequest(http.MethodPost, mcpURL, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`))
+	rpcReq.Header.Set("Content-Type", "application/json")
+	rpcReq.Header.Set("Authorization", "Bearer test-desktop-token")
+	resp, err := http.DefaultClient.Do(rpcReq)
+	if err != nil {
+		t.Fatalf("POST loopback MCP: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("POST loopback MCP status = %d, want 200", resp.StatusCode)
+	}
+
+	// Toggle MCP OFF via PATCH /api/settings -> stops loopback listener cleanly.
+	patchOff := httptest.NewRequest(http.MethodPatch, "/api/settings", strings.NewReader(`{"mcp_enabled":false}`))
+	patchOff.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	core.Handler().ServeHTTP(rec, patchOff)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PATCH mcp_enabled=false status = %d, want 200", rec.Code)
+	}
+	if core.LoopbackMCPRunning() {
+		t.Fatal("expected loopback MCP to stop after mcp_enabled=false")
 	}
 }
 
