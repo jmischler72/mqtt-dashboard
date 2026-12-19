@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.18.0](https://github.com/jmischler72/mqtt-dashboard/compare/v1.17.0...v1.18.0) (2026-12-19)
+
+
+### Features
+
+* **desktop:** add arm64 builds, Windows metadata, faster CI, and release download tables ([#288](https://github.com/jmischler72/mqtt-dashboard/issues/288)) ([86b3b57](https://github.com/jmischler72/mqtt-dashboard/commit/86b3b57062f625ff10a1ba2dabd2371db48b64bc))
+
 ## [1.17.0](https://github.com/jmischler72/mqtt-dashboard/compare/v1.16.0...v1.17.0) (2026-12-19)
 
 
