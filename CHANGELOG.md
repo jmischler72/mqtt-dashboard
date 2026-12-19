@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.17.0](https://github.com/jmischler72/mqtt-dashboard/compare/v1.16.0...v1.17.0) (2026-12-19)
+
+
+### Features
+
+* **desktop:** add cross-platform desktop apps via Wails v3 ([#285](https://github.com/jmischler72/mqtt-dashboard/issues/285)) ([914dda5](https://github.com/jmischler72/mqtt-dashboard/commit/914dda5cd877e8c5d34532a2f2e08df0d1bd72d1))
+* **mcp:** add create_broker tool & default new brokers to enabled ([#286](https://github.com/jmischler72/mqtt-dashboard/issues/286)) ([6bd5b1c](https://github.com/jmischler72/mqtt-dashboard/commit/6bd5b1ca636f85989bb075756effdcaa0ede48e4))
+
+
+### Chores
+
+* **deps-dev:** bump the dev-deps group across 1 directory with 5 updates ([#282](https://github.com/jmischler72/mqtt-dashboard/issues/282)) ([34e7054](https://github.com/jmischler72/mqtt-dashboard/commit/34e705432218595303f61a5a0f63296f1f0f5cb1))
+* **deps:** bump alpine from 3.24 to 3.25 ([#275](https://github.com/jmischler72/mqtt-dashboard/issues/275)) ([255f9dc](https://github.com/jmischler72/mqtt-dashboard/commit/255f9dc25aeeb804f5a714324887dd0994ebbf6d))
+* **deps:** bump cronstrue from 3.61.0 to 3.69.0 in /frontend ([#281](https://github.com/jmischler72/mqtt-dashboard/issues/281)) ([85cef91](https://github.com/jmischler72/mqtt-dashboard/commit/85cef91b17634f39c074434d70687a6e423997a3))
+* **deps:** bump github.com/tidwall/gjson in /backend ([#276](https://github.com/jmischler72/mqtt-dashboard/issues/276)) ([20bbe92](https://github.com/jmischler72/mqtt-dashboard/commit/20bbe9200e17e016ff586cd2442f478ce494af24))
+* **frontend:** migrate from ESLint/Prettier to Biome and upgrade TypeScript to 7.1 ([#279](https://github.com/jmischler72/mqtt-dashboard/issues/279)) ([ee9705d](https://github.com/jmischler72/mqtt-dashboard/commit/ee9705d7b52c4acafac85b61bc0c967b565adced))
+
 ## [1.16.0](https://github.com/jmischler72/mqtt-dashboard/compare/v1.15.0...v1.16.0) (2026-12-08)
 
 
