@@ -126,7 +126,7 @@ jobs:
           - os: darwin
             runner: macos-latest
           - os: windows
-            runner: windows-latest
+            runner: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
@@ -149,13 +149,11 @@ jobs:
           version: "3.x"
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Add Go bin & NSIS to PATH
+      - name: Add tool bins to PATH
         shell: bash
         run: |
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-          if [ "${{ matrix.os }}" = "windows" ]; then
-            echo "C:\Program Files (x86)\NSIS" >> "$GITHUB_PATH"
-          fi
+          echo "$HOME/.cache/wails3-bin" >> "$GITHUB_PATH"
 
       - name: Install Linux desktop dependencies & packagers
         if: matrix.os == 'linux'
@@ -166,15 +164,32 @@ jobs:
           sudo curl -fsSL -o /usr/local/bin/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           sudo chmod +x /usr/local/bin/appimagetool
 
-      - name: Install Wails v3 CLI
+      - name: Install Windows packager (NSIS)
+        if: matrix.os == 'windows'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nsis
+
+      - name: Cache Wails v3 CLI
         if: matrix.os != 'linux'
-        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+        id: wails-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/wails3-bin
+          key: wails3-v3.1.0-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Install Wails v3 CLI
+        if: matrix.os != 'linux' && steps.wails-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.cache/wails3-bin"
+          CGO_ENABLED=0 GOBIN="$HOME/.cache/wails3-bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
       - name: Build & Package Desktop App
         shell: bash
         env:
           VERSION: ${{ needs.release-please.outputs.version }}
-        run: task package VERSION="$VERSION"
+        run: task package GOOS="${{ matrix.os }}" VERSION="$VERSION"
 
       - name: Upload Desktop Release Assets
         shell: bash

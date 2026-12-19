@@ -10,10 +10,10 @@ Unicode true
   !define VERSION "0.0.0"
 !endif
 !ifndef OUTFILE
-  !define OUTFILE "..\..\..\bin\mqtt-dashboard-setup.exe"
+  !define OUTFILE "../../../bin/mqtt-dashboard-setup.exe"
 !endif
 !ifndef BINARY_PATH
-  !define BINARY_PATH "..\..\..\bin\mqtt-dashboard.exe"
+  !define BINARY_PATH "../../../bin/mqtt-dashboard.exe"
 !endif
 
 !include "MUI2.nsh"
@@ -25,8 +25,8 @@ InstallDirRegKey HKCU "Software\MQTT Dashboard" "InstallDir"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 
-!define MUI_ICON "..\icon.ico"
-!define MUI_UNICON "..\icon.ico"
+!define MUI_ICON "../icon.ico"
+!define MUI_UNICON "../icon.ico"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${PRODUCT_EXE}"
 
@@ -43,7 +43,7 @@ SetCompressor /SOLID lzma
 Section "MainSection" SEC01
   SetOutPath "$INSTDIR"
   File "/oname=${PRODUCT_EXE}" "${BINARY_PATH}"
-  File "/oname=icon.ico" "..\icon.ico"
+  File "/oname=icon.ico" "../icon.ico"
 
   CreateDirectory "$SMPROGRAMS\${PRODUCT_NAME}"
   CreateShortCut "$SMPROGRAMS\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk" "$INSTDIR\${PRODUCT_EXE}" "" "$INSTDIR\icon.ico"
