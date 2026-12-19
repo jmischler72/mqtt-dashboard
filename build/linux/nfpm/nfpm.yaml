@@ -1,5 +1,5 @@
 name: mqtt-dashboard
-arch: amd64
+arch: ${GOARCH}
 platform: linux
 version: ${VERSION}
 section: utils

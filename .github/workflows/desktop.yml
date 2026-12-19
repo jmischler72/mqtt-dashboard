@@ -15,17 +15,23 @@ on:
 
 jobs:
   build-desktop:
-    name: Build Desktop (${{ matrix.os }})
+    name: Build Desktop (${{ matrix.os }}/${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: linux
+            arch: amd64
             runner: ubuntu-latest
+          - os: linux
+            arch: arm64
+            runner: ubuntu-24.04-arm
           - os: darwin
+            arch: universal
             runner: macos-latest
           - os: windows
+            arch: amd64
             runner: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -78,4 +84,4 @@ jobs:
 
       - name: Build Desktop App
         shell: bash
-        run: task build GOOS="${{ matrix.os }}" VERSION="0.0.0-ci"
+        run: task build GOOS="${{ matrix.os }}" GOARCH="${{ matrix.arch }}" VERSION="0.0.0-ci"
