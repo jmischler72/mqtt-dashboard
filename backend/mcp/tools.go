@@ -34,6 +34,69 @@ func (s *Server) toolDefinitions() []toolDef {
 			},
 		},
 		{
+			Name:        "create_broker",
+			Description: "Create and configure a new MQTT broker connection (supports plain TCP, username/password auth, TLS, and mTLS client certificates). Connects immediately when is_enabled is true (default).",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"name": map[string]any{
+						"type":        "string",
+						"description": "Display name for the broker (e.g. 'Local Mosquitto', 'Production Broker').",
+					},
+					"host": map[string]any{
+						"type":        "string",
+						"description": "Broker hostname or IP address (e.g. 'localhost', '192.168.1.10', 'broker.hivemq.com').",
+					},
+					"port": map[string]any{
+						"type":        "integer",
+						"description": "Broker TCP port (1..65535). Defaults to 8883 when tls_enabled is true, otherwise 1883.",
+					},
+					"client_id": map[string]any{
+						"type":        "string",
+						"description": "Optional MQTT client ID (auto-generated if omitted).",
+					},
+					"is_enabled": map[string]any{
+						"type":        "boolean",
+						"description": "Whether to enable and connect the broker immediately (default true).",
+					},
+					"auth_mode": map[string]any{
+						"type":        "string",
+						"enum":        []string{"none", "password", "certificate"},
+						"description": "Authentication mode. Inferred automatically from username/password or client_cert/client_key if omitted.",
+					},
+					"username": map[string]any{
+						"type":        "string",
+						"description": "MQTT username (used when auth_mode is 'password').",
+					},
+					"password": map[string]any{
+						"type":        "string",
+						"description": "MQTT password (used when auth_mode is 'password').",
+					},
+					"tls_enabled": map[string]any{
+						"type":        "boolean",
+						"description": "Enable TLS/SSL encryption (default false).",
+					},
+					"tls_skip_verify": map[string]any{
+						"type":        "boolean",
+						"description": "Skip TLS server certificate verification (default false).",
+					},
+					"ca_cert": map[string]any{
+						"type":        "string",
+						"description": "Optional PEM-encoded CA certificate.",
+					},
+					"client_cert": map[string]any{
+						"type":        "string",
+						"description": "Optional PEM-encoded client certificate (for auth_mode 'certificate').",
+					},
+					"client_key": map[string]any{
+						"type":        "string",
+						"description": "Optional PEM-encoded client private key (for auth_mode 'certificate').",
+					},
+				},
+				"required": []string{"name", "host"},
+			},
+		},
+		{
 			Name:        "explore_topics",
 			Description: "Discover active MQTT topics captured on a broker, including message counts, latest timestamp, and a sample payload for each topic so you can infer JSON paths and {value} templates.",
 			InputSchema: map[string]any{
@@ -261,6 +324,8 @@ func (s *Server) callTool(_ context.Context, name string, rawArgs json.RawMessag
 	switch name {
 	case "list_brokers":
 		res, err = s.toolListBrokers()
+	case "create_broker":
+		res, err = s.toolCreateBroker(rawArgs)
 	case "explore_topics":
 		res, err = s.toolExploreTopics(rawArgs)
 	case "sample_topic_payload":
@@ -354,6 +419,119 @@ func (s *Server) toolListBrokers() (any, error) {
 		"brokers": brokers,
 		"count":   len(brokers),
 	}, nil
+}
+
+func (s *Server) toolCreateBroker(rawArgs json.RawMessage) (any, error) {
+	var args struct {
+		Name          string `json:"name"`
+		Host          string `json:"host"`
+		Port          *int   `json:"port"`
+		ClientID      string `json:"client_id"`
+		Username      string `json:"username"`
+		Password      string `json:"password"`
+		IsEnabled     *bool  `json:"is_enabled"`
+		AuthMode      string `json:"auth_mode"`
+		TLSEnabled    bool   `json:"tls_enabled"`
+		TLSSkipVerify bool   `json:"tls_skip_verify"`
+		CACert        string `json:"ca_cert"`
+		ClientCert    string `json:"client_cert"`
+		ClientKey     string `json:"client_key"`
+	}
+	if err := json.Unmarshal(rawArgs, &args); err != nil {
+		return nil, fmt.Errorf("invalid arguments: %w", err)
+	}
+
+	name := strings.TrimSpace(args.Name)
+	if name == "" {
+		return nil, errors.New("name is required")
+	}
+	host := strings.TrimSpace(args.Host)
+	if host == "" {
+		return nil, errors.New("host is required")
+	}
+
+	port := 1883
+	if args.TLSEnabled {
+		port = 8883
+	}
+	if args.Port != nil {
+		port = *args.Port
+	}
+	if port < 1 || port > 65535 {
+		return nil, errors.New("port must be between 1 and 65535")
+	}
+
+	isEnabled := true
+	if args.IsEnabled != nil {
+		isEnabled = *args.IsEnabled
+	}
+
+	authMode := strings.ToLower(strings.TrimSpace(args.AuthMode))
+	if authMode == "" {
+		if args.ClientCert != "" || args.ClientKey != "" {
+			authMode = "certificate"
+		} else if args.Username != "" || args.Password != "" {
+			authMode = "password"
+		} else {
+			authMode = "none"
+		}
+	}
+	switch authMode {
+	case "none", "password", "certificate":
+	default:
+		return nil, fmt.Errorf("invalid auth_mode %q (must be 'none', 'password', or 'certificate')", authMode)
+	}
+
+	var maxOrder int
+	_ = s.db.QueryRow(`SELECT COALESCE(MAX(sort_order), -1) FROM mqtt_brokers`).Scan(&maxOrder)
+
+	broker := models.MQTTBroker{
+		ID:            uuid.New().String(),
+		Name:          name,
+		Host:          host,
+		Port:          port,
+		ClientID:      strings.TrimSpace(args.ClientID),
+		Username:      args.Username,
+		Password:      args.Password,
+		IsEnabled:     isEnabled,
+		SortOrder:     maxOrder + 1,
+		AuthMode:      authMode,
+		TLSEnabled:    args.TLSEnabled,
+		TLSSkipVerify: args.TLSSkipVerify,
+		CACert:        args.CACert,
+		ClientCert:    args.ClientCert,
+		ClientKey:     args.ClientKey,
+	}
+
+	if _, err := s.db.Exec(
+		`INSERT INTO mqtt_brokers (id, name, host, port, client_id, username, password, is_enabled, sort_order, auth_mode, tls_enabled, tls_skip_verify, ca_cert, client_cert, client_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		broker.ID, broker.Name, broker.Host, broker.Port, broker.ClientID, broker.Username, broker.Password, broker.IsEnabled, broker.SortOrder,
+		broker.AuthMode, broker.TLSEnabled, broker.TLSSkipVerify, broker.CACert, broker.ClientCert, broker.ClientKey,
+	); err != nil {
+		return nil, fmt.Errorf("create broker failed: %w", err)
+	}
+
+	broker.HasCACert = broker.CACert != ""
+	broker.HasClientCert = broker.ClientCert != ""
+
+	if broker.IsEnabled {
+		if s.registry != nil {
+			if err := s.registry.AddBroker(broker); err != nil {
+				slog.Error("mcp create_broker: connect failed", "broker", broker.Name, "err", err)
+				broker.Status = "ERROR"
+				broker.StatusError = err.Error()
+			} else {
+				broker.Status = s.registry.Status(broker.ID)
+			}
+			var defaultID string
+			_ = s.db.QueryRow(`SELECT id FROM mqtt_brokers WHERE is_enabled = 1 ORDER BY sort_order ASC LIMIT 1`).Scan(&defaultID)
+			s.registry.SetDefault(defaultID)
+		}
+	} else {
+		broker.Status = "DISABLED"
+	}
+
+	return broker, nil
 }
 
 func (s *Server) toolExploreTopics(rawArgs json.RawMessage) (any, error) {

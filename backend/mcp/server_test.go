@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -20,6 +21,8 @@ import (
 
 type mockRegistry struct {
 	defaultID string
+	added     []models.MQTTBroker
+	addErr    error
 	published []struct {
 		brokerID string
 		topic    string
@@ -27,7 +30,10 @@ type mockRegistry struct {
 	}
 }
 
-func (m *mockRegistry) AddBroker(models.MQTTBroker) error { return nil }
+func (m *mockRegistry) AddBroker(b models.MQTTBroker) error {
+	m.added = append(m.added, b)
+	return m.addErr
+}
 func (m *mockRegistry) RemoveBroker(string)               {}
 func (m *mockRegistry) SetDefault(id string)              { m.defaultID = id }
 func (m *mockRegistry) DefaultBrokerID() string           { return m.defaultID }
@@ -207,7 +213,7 @@ func TestMCPHandshakeAndDiscovery(t *testing.T) {
 	// 4. tools/list
 	toolsResp := postJSONRPC(t, r, "tools/list", nil)
 	rawTools, _ := json.Marshal(toolsResp.Result)
-	if !strings.Contains(string(rawTools), "create_dashboard") || !strings.Contains(string(rawTools), "explore_topics") {
+	if !strings.Contains(string(rawTools), "create_dashboard") || !strings.Contains(string(rawTools), "explore_topics") || !strings.Contains(string(rawTools), "create_broker") {
 		t.Errorf("tools/list missing expected tools: %s", string(rawTools))
 	}
 
@@ -1212,4 +1218,115 @@ func TestMCPServer_TokenAuthentication(t *testing.T) {
 		t.Fatalf("expected 200 on /mcp/sse?token=..., got %d", sseRec2.Code)
 	}
 }
+
+func TestMCPCreateBroker(t *testing.T) {
+	srv, reg, _, _ := setupTestServer(t)
+	r := chi.NewRouter()
+	srv.MountRoutes(r)
+
+	// 1. Create basic broker with defaults (port 1883, is_enabled=true, auth_mode=none)
+	out, isErr := callToolHelper(t, r, "create_broker", map[string]any{
+		"name": "Lab Broker",
+		"host": "192.168.1.50",
+	})
+	if isErr {
+		t.Fatalf("create_broker basic failed: %s", out)
+	}
+	var b1 models.MQTTBroker
+	if err := json.Unmarshal([]byte(out), &b1); err != nil {
+		t.Fatalf("unmarshal b1: %v", err)
+	}
+	if b1.ID == "" || b1.Name != "Lab Broker" || b1.Host != "192.168.1.50" || b1.Port != 1883 || !b1.IsEnabled || b1.AuthMode != "none" || b1.Status != "connected" {
+		t.Fatalf("unexpected basic broker: %+v", b1)
+	}
+	if len(reg.added) != 1 || reg.added[0].ID != b1.ID {
+		t.Fatalf("expected broker added to registry, got %+v", reg.added)
+	}
+
+	// 2. Create TLS + password broker (infers port 8883 and auth_mode=password, never leaks password)
+	out, isErr = callToolHelper(t, r, "create_broker", map[string]any{
+		"name":            "Cloud TLS",
+		"host":            "mqtt.example.com",
+		"username":        "alice",
+		"password":        "super-secret",
+		"tls_enabled":     true,
+		"tls_skip_verify": true,
+		"ca_cert":         "-----BEGIN CERTIFICATE-----\nFAKE\n-----END CERTIFICATE-----",
+	})
+	if isErr {
+		t.Fatalf("create_broker TLS failed: %s", out)
+	}
+	if strings.Contains(out, "super-secret") || strings.Contains(out, "BEGIN CERTIFICATE") {
+		t.Fatalf("create_broker leaked secrets in output: %s", out)
+	}
+	var b2 models.MQTTBroker
+	if err := json.Unmarshal([]byte(out), &b2); err != nil {
+		t.Fatalf("unmarshal b2: %v", err)
+	}
+	if b2.Port != 8883 || b2.AuthMode != "password" || !b2.TLSEnabled || !b2.TLSSkipVerify || !b2.HasCACert || b2.Username != "alice" {
+		t.Fatalf("unexpected TLS broker: %+v", b2)
+	}
+
+	// 3. Create disabled broker (does not connect to registry)
+	addedBefore := len(reg.added)
+	out, isErr = callToolHelper(t, r, "create_broker", map[string]any{
+		"name":       "Standby Broker",
+		"host":       "standby.local",
+		"port":       1884,
+		"is_enabled": false,
+	})
+	if isErr {
+		t.Fatalf("create_broker disabled failed: %s", out)
+	}
+	var b3 models.MQTTBroker
+	if err := json.Unmarshal([]byte(out), &b3); err != nil {
+		t.Fatalf("unmarshal b3: %v", err)
+	}
+	if b3.IsEnabled || b3.Status != "DISABLED" || b3.Port != 1884 {
+		t.Fatalf("unexpected disabled broker: %+v", b3)
+	}
+	if len(reg.added) != addedBefore {
+		t.Fatalf("disabled broker should not be added to registry")
+	}
+
+	// 4. Connection error still persists broker and reports ERROR status
+	reg.addErr = errors.New("connection refused")
+	out, isErr = callToolHelper(t, r, "create_broker", map[string]any{
+		"name": "Unreachable Broker",
+		"host": "10.255.255.1",
+	})
+	reg.addErr = nil
+	if isErr {
+		t.Fatalf("create_broker connect error should return broker with ERROR status, got tool error: %s", out)
+	}
+	var b4 models.MQTTBroker
+	if err := json.Unmarshal([]byte(out), &b4); err != nil {
+		t.Fatalf("unmarshal b4: %v", err)
+	}
+	if b4.Status != "ERROR" || !strings.Contains(b4.StatusError, "connection refused") {
+		t.Fatalf("expected ERROR status with message, got %+v", b4)
+	}
+
+	// 5. Validation errors
+	for _, tc := range []struct {
+		name string
+		args map[string]any
+	}{
+		{"missing name", map[string]any{"host": "localhost"}},
+		{"missing host", map[string]any{"name": "No Host"}},
+		{"invalid port", map[string]any{"name": "Bad Port", "host": "localhost", "port": 70000}},
+		{"invalid auth_mode", map[string]any{"name": "Bad Auth", "host": "localhost", "auth_mode": "oauth"}},
+	} {
+		if _, isErr := callToolHelper(t, r, "create_broker", tc.args); !isErr {
+			t.Errorf("expected validation error for %s", tc.name)
+		}
+	}
+
+	// 6. Verify list_brokers reflects newly created brokers
+	listOut, isErr := callToolHelper(t, r, "list_brokers", nil)
+	if isErr || !strings.Contains(listOut, "Lab Broker") || !strings.Contains(listOut, "Cloud TLS") || !strings.Contains(listOut, "Standby Broker") {
+		t.Fatalf("list_brokers missing created brokers: %s", listOut)
+	}
+}
+
 
