@@ -1,5 +1,5 @@
-import type { Panel } from "../pages/DashboardPage";
 import { desktopBridge, isWailsDesktop } from "../desktop/bridge";
+import type { Panel } from "../pages/DashboardPage";
 
 export const EXPORT_TYPE = "mqtt-dashboard-export";
 export const EXPORT_VERSION = 1;

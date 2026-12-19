@@ -1,20 +1,20 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MdSpeed } from "react-icons/md";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  defaultBuildHeaderMeta,
+  defaultCheckEmpty,
+  defaultResolvePickedTopic,
+  defaultValidateConfig,
+  defaultValidateWarning,
   getAllPanels,
   getPanelDefinition,
   getPanelsByCategory,
-  registerPanel,
-  defaultValidateWarning,
-  defaultValidateConfig,
-  defaultCheckEmpty,
-  defaultBuildHeaderMeta,
-  defaultResolvePickedTopic,
-  PanelPreviewCard,
-  PanelEmptyState,
   PanelConfigModal,
   type PanelDefinition,
+  PanelEmptyState,
+  PanelPreviewCard,
+  registerPanel,
 } from "./index";
 import { VALUE_TOKEN } from "./payloadShape";
 

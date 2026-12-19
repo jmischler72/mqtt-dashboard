@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import { RiAddLine } from "react-icons/ri";
 import {
-  TOKEN_LABEL,
-  VALUE_TOKEN,
   findLiterals,
   placeToken,
   readShape,
   swapOrMarkLiteral,
+  TOKEN_LABEL,
+  VALUE_TOKEN,
 } from "../payloadShape";
 
 export interface Selection {

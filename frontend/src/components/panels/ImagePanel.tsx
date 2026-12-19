@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { MdImage } from "react-icons/md";
+import { api } from "../../api/client";
+import { appPath } from "../../runtime";
 import {
   ConfigCard,
   ConfigGroup,
   PanelConfigModal,
   PreviewBox,
 } from "./config";
-import { api } from "../../api/client";
-import { appPath } from "../../runtime";
 
 function resolveImageSrc(src?: string): string | undefined {
   if (!src) return src;

@@ -1,40 +1,40 @@
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MdToggleOn } from "react-icons/md";
 import { RiErrorWarningLine, RiLoader4Line, RiTimeLine } from "react-icons/ri";
-import { useWebSocket } from "../../hooks/useWebSocket";
 import { api } from "../../api/client";
 import type { BrokerStatus } from "../../hooks/useBrokers";
 import { usePayloadSample } from "../../hooks/usePayloadSample";
+import { useWebSocket } from "../../hooks/useWebSocket";
 import {
   BrokerTopicCard,
+  brokerPresence,
+  brokerRules,
   ConfigGroup,
   DisclosureCard,
+  defaultBrokerId,
   FieldRow,
   PanelConfigModal,
   PayloadBuilder,
   PreviewBox,
   PreviewLine,
   PublishOptionsCard,
-  ReadBackSwitch,
-  brokerPresence,
-  brokerRules,
-  defaultBrokerId,
   payloadRules,
+  ReadBackSwitch,
   topicRules,
   useConfigValidation,
 } from "./config";
 import {
-  TOKEN_LABEL,
-  VALUE_TOKEN,
   effectiveReadTemplate,
   hasToken,
+  TOKEN_LABEL,
+  VALUE_TOKEN,
 } from "./payloadShape";
 import {
+  DEFAULT_OFF_PAYLOAD,
+  DEFAULT_ON_PAYLOAD,
   parseToggleState,
   toggleWritePayload,
   toggleWritePayloads,
-  DEFAULT_ON_PAYLOAD,
-  DEFAULT_OFF_PAYLOAD,
 } from "./toggleUtils";
 
 /** How long to wait for the state topic to confirm a flip before giving up. */
@@ -304,8 +304,8 @@ export function ToggleConfigModal({
           defaultOpen={!configured}
           invalid={Boolean(
             fieldErrors.payload ||
-            fieldErrors.onPayload ||
-            fieldErrors.offPayload,
+              fieldErrors.onPayload ||
+              fieldErrors.offPayload,
           )}
         >
           <PayloadBuilder
@@ -585,6 +585,7 @@ function ToggleRuntime({ panelId, brokerId, config }: TogglePanelProps) {
   useEffect(() => clearPendingTimer, []);
 
   // Seed the last known state from history so a reload isn't blank
+  // biome-ignore lint/correctness/useExhaustiveDependencies: applyIncomingState reads latest config on topic/payload/template changes
   useEffect(() => {
     if (!stateBrokerId || !stateTopic) return;
 
@@ -609,7 +610,6 @@ function ToggleRuntime({ panelId, brokerId, config }: TogglePanelProps) {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stateBrokerId, stateTopic, onPayload, offPayload, readTemplate]);
 
   // Live updates

@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import {
   RiCloseLine,
   RiEyeLine,
@@ -6,22 +6,22 @@ import {
   RiSendPlaneLine,
 } from "react-icons/ri";
 import {
-  usePayloadSample,
   type RecentMessage,
+  usePayloadSample,
 } from "../../../hooks/usePayloadSample";
 import {
-  TOKEN_LABEL,
-  VALUE_TOKEN,
   countTokens,
   detectPayloadMode,
   findLiterals,
   hasAnyToken,
   hasToken,
   isBareToken,
+  type ParsedChunk,
   parseTemplateChunks,
   previewPayload,
   readShape,
-  type ParsedChunk,
+  TOKEN_LABEL,
+  VALUE_TOKEN,
 } from "../payloadShape";
 import HighlightedTextarea, {
   type HighlightedTextareaHandle,
@@ -114,7 +114,7 @@ export default function PayloadBuilder({
   const reading = mode === "read";
   const chip = hasToken(value);
 
-  const useMessage = (payload: string, index: number) => {
+  const applyMessage = (payload: string, index: number) => {
     onChange(markFirstNumber(payload, acceptsChip));
     setCovered(acceptsChip ? (firstNumber(payload)?.text ?? "") : "");
     setUsedIndex(index);
@@ -220,7 +220,7 @@ export default function PayloadBuilder({
       topic={topic}
       messages={messages}
       loading={loading}
-      actions={[{ key: "use", label: "use this message", onUse: useMessage }]}
+      actions={[{ key: "use", label: "use this message", onUse: applyMessage }]}
       usedKey={usedIndex === null ? null : `${usedIndex}:use`}
     />
   ) : null;

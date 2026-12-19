@@ -49,7 +49,7 @@ export interface PanelConfigModalProps<TConfig = Record<string, unknown>> {
   initialFocusSection?: "conditions" | "publish";
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// biome-ignore lint/suspicious/noExplicitAny: generic default allows heterogeneous panel definitions
 export interface PanelDefinition<TConfig = any> {
   type: string;
   label: string;

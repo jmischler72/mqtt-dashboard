@@ -1,28 +1,28 @@
 import {
-  useState,
+  memo,
   useEffect,
   useLayoutEffect,
-  useRef,
-  memo,
   useMemo,
+  useRef,
+  useState,
 } from "react";
-import { Link } from "react-router-dom";
 import { MdListAlt } from "react-icons/md";
 import { RiExternalLinkLine } from "react-icons/ri";
-import { useWebSocket } from "../../hooks/useWebSocket";
+import { Link } from "react-router-dom";
 import { api } from "../../api/client";
 import type { BrokerStatus } from "../../hooks/useBrokers";
+import { useWebSocket } from "../../hooks/useWebSocket";
 import {
   BrokerTopicCard,
+  brokerPresence,
+  brokerRules,
   ChoiceCards,
   ConfigCard,
   ConfigGroup,
+  defaultBrokerId,
   FieldRow,
   PanelConfigModal,
   SwitchRow,
-  brokerPresence,
-  brokerRules,
-  defaultBrokerId,
   topicRules,
   useConfigValidation,
 } from "./config";

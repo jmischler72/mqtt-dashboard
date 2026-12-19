@@ -1,12 +1,12 @@
-import { useState, type FormEvent, useEffect } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { type FormEvent, useEffect, useState } from "react";
 import {
-  MdPerson,
   MdLock,
+  MdLogin,
+  MdPerson,
   MdVisibility,
   MdVisibilityOff,
-  MdLogin,
 } from "react-icons/md";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { appPath } from "../runtime";
 

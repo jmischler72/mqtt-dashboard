@@ -1,4 +1,4 @@
-import { readValue, deriveReadPath } from "./payloadShape";
+import { deriveReadPath, readValue } from "./payloadShape";
 
 export type LogicOperator =
   "any" | "eq" | "ne" | "gt" | "lt" | "gte" | "lte" | "contains" | "exists";

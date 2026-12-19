@@ -37,10 +37,10 @@ export function isWailsDesktop(): boolean {
   };
   return Boolean(
     w._wails ||
-    w.chrome?.webview?.postMessage ||
-    w.webkit?.messageHandlers?.external?.postMessage ||
-    window.location.protocol === "wails:" ||
-    window.location.hostname === "wails.localhost",
+      w.chrome?.webview?.postMessage ||
+      w.webkit?.messageHandlers?.external?.postMessage ||
+      window.location.protocol === "wails:" ||
+      window.location.hostname === "wails.localhost",
   );
 }
 

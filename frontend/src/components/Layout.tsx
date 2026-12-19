@@ -1,26 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  MdMenu,
-  MdEdit,
   MdAdd,
-  MdKeyboardArrowUp,
   MdCheck,
+  MdEdit,
+  MdKeyboardArrowUp,
   MdLogout,
+  MdMenu,
 } from "react-icons/md";
 import { RiCloseLine, RiExternalLinkLine, RiServerLine } from "react-icons/ri";
-import DashboardSelector, { type Dashboard } from "./DashboardSelector";
-import { useBrokerStatuses, type BrokerStatus } from "../hooks/useBrokers";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
+import { type BrokerStatus, useBrokerStatuses } from "../hooks/useBrokers";
+import DashboardSelector, { type Dashboard } from "./DashboardSelector";
+
 // Injected by docker/dev/docker-compose-dev.yml, one per worktree
 const worktreeSlug = import.meta.env.VITE_WORKTREE_SLUG;
 
 import packageJson from "../../package.json";
 
 const ACTIVE_DASHBOARD_KEY = "mqtt_active_dashboard_id";
+
 import { api } from "../api/client";
-import { appPath } from "../runtime";
 import { desktopBridge, isWailsDesktop } from "../desktop/bridge";
+import { appPath } from "../runtime";
 
 type AggregatedStatus = "CONNECTED" | "PARTIALLY CONNECTED" | "DISCONNECTED";
 

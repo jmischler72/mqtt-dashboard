@@ -1,11 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
+import { VALUE_TOKEN } from "./payloadShape";
 import {
   extractPayloadValue,
   parseToggleState,
   toggleWritePayload,
   toggleWritePayloads,
 } from "./toggleUtils";
-import { VALUE_TOKEN } from "./payloadShape";
 
 const STATE_SHAPE = { readTemplate: `{"state":"${VALUE_TOKEN}"}` };
 

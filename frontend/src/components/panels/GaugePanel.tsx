@@ -1,32 +1,32 @@
-import { useState, useEffect } from "react";
-import { useWebSocket } from "../../hooks/useWebSocket";
-import { api } from "../../api/client";
-import type { BrokerStatus } from "../../hooks/useBrokers";
+import { useEffect, useState } from "react";
 import { MdSpeed } from "react-icons/md";
 import { RiTimeLine } from "react-icons/ri";
-import { gaugeReadTemplate, parseGaugePayload } from "./gaugeUtils";
+import { api } from "../../api/client";
+import type { BrokerStatus } from "../../hooks/useBrokers";
+import { usePanelSize } from "../../hooks/usePanelSize";
+import { usePayloadSample } from "../../hooks/usePayloadSample";
+import { useWebSocket } from "../../hooks/useWebSocket";
 import {
   BrokerTopicCard,
+  brokerPresence,
+  brokerRules,
   ChoiceCards,
   ConfigCard,
   ConfigGroup,
   DisclosureCard,
+  defaultBrokerId,
   FieldRow,
   NumberRangeRow,
   PanelConfigModal,
   PayloadBuilder,
   PayloadSummary,
-  brokerPresence,
-  brokerRules,
-  defaultBrokerId,
   payloadRules,
   rangeRules,
   topicRules,
   useConfigValidation,
 } from "./config";
-import { VALUE_TOKEN, readShape, templateFromValueKey } from "./payloadShape";
-import { usePayloadSample } from "../../hooks/usePayloadSample";
-import { usePanelSize } from "../../hooks/usePanelSize";
+import { gaugeReadTemplate, parseGaugePayload } from "./gaugeUtils";
+import { readShape, templateFromValueKey, VALUE_TOKEN } from "./payloadShape";
 
 /** The scale a gauge falls back on when none is usable. */
 const DEFAULT_MIN = 0;

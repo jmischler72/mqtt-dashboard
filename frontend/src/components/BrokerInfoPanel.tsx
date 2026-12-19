@@ -1,4 +1,5 @@
-import React, { useEffect, useCallback, useState } from "react";
+import type React from "react";
+import { useCallback, useEffect, useState } from "react";
 import { MdRefresh } from "react-icons/md";
 import { api } from "../api/client";
 
@@ -43,7 +44,7 @@ function formatBytes(bytes: number): string {
     Math.floor(Math.log(bytes) / Math.log(k)),
     sizes.length - 1,
   );
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
+  return parseFloat((bytes / k ** i).toFixed(2)) + " " + sizes[i];
 }
 
 // Format large numbers with commas

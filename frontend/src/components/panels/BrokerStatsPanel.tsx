@@ -1,17 +1,17 @@
-import { useState, useEffect, useRef } from "react";
-import { useWebSocket } from "../../hooks/useWebSocket";
+import { useEffect, useRef, useState } from "react";
+import { MdBarChart } from "react-icons/md";
 import { api } from "../../api/client";
 import type { BrokerStatus } from "../../hooks/useBrokers";
-import { MdBarChart } from "react-icons/md";
+import { useWebSocket } from "../../hooks/useWebSocket";
 import {
   BrokerTopicCard,
-  ConfigCard,
-  ConfigGroup,
-  PanelConfigModal,
-  SwitchRow,
   brokerPresence,
   brokerRules,
+  ConfigCard,
+  ConfigGroup,
   defaultBrokerId,
+  PanelConfigModal,
+  SwitchRow,
   useConfigValidation,
 } from "./config";
 
@@ -453,9 +453,13 @@ export default function BrokerStatsPanel({
         `color-mix(in srgb, ${primaryColor} 1%, transparent)`,
       );
       ctx.beginPath();
-      data.forEach((v, i) =>
-        i === 0 ? ctx.moveTo(xOf(i), yOf(v)) : ctx.lineTo(xOf(i), yOf(v)),
-      );
+      data.forEach((v, i) => {
+        if (i === 0) {
+          ctx.moveTo(xOf(i), yOf(v));
+        } else {
+          ctx.lineTo(xOf(i), yOf(v));
+        }
+      });
       ctx.lineTo(xOf(data.length - 1), pad.t + iH);
       ctx.lineTo(xOf(0), pad.t + iH);
       ctx.closePath();
@@ -464,9 +468,13 @@ export default function BrokerStatsPanel({
 
       // Line
       ctx.beginPath();
-      data.forEach((v, i) =>
-        i === 0 ? ctx.moveTo(xOf(i), yOf(v)) : ctx.lineTo(xOf(i), yOf(v)),
-      );
+      data.forEach((v, i) => {
+        if (i === 0) {
+          ctx.moveTo(xOf(i), yOf(v));
+        } else {
+          ctx.lineTo(xOf(i), yOf(v));
+        }
+      });
       ctx.strokeStyle = primaryColor;
       ctx.lineWidth = 1.8;
       ctx.lineJoin = "round";

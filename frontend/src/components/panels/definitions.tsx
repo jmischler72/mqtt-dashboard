@@ -1,56 +1,56 @@
 import {
-  MdSpeed,
-  MdListAlt,
-  MdBarChart,
-  MdSmartButton,
-  MdInput,
-  MdSchedule,
   MdAutoMode,
-  MdNotes,
+  MdBarChart,
   MdHorizontalRule,
   MdImage,
+  MdInput,
+  MdListAlt,
+  MdNotes,
+  MdSchedule,
+  MdShowChart,
+  MdSmartButton,
+  MdSpeed,
   MdToggleOn,
   MdTune,
-  MdShowChart,
 } from "react-icons/md";
 import { api } from "../../api/client";
-import type { PanelDefinition, ValidationResult } from "./types";
-import GaugePanel, { GaugeConfigModal, type GaugeConfig } from "./GaugePanel";
-import LogPanel, { LogConfigModal, type LogConfig } from "./LogPanel";
-import GraphPanel, { GraphConfigModal, type GraphConfig } from "./GraphPanel";
 import BrokerStatsPanel, {
-  BrokerStatsConfigModal,
   type BrokerStatsConfig,
+  BrokerStatsConfigModal,
 } from "./BrokerStatsPanel";
 import ButtonPanel, {
-  ButtonConfigModal,
   type ButtonConfig,
+  ButtonConfigModal,
 } from "./ButtonPanel";
-import InputPanel, { InputConfigModal, type InputConfig } from "./InputPanel";
-import CronPanel, { CronConfigModal, type CronConfig } from "./CronPanel";
-import LogicPanel, { LogicConfigModal, type LogicConfig } from "./LogicPanel";
+import CronPanel, { type CronConfig, CronConfigModal } from "./CronPanel";
+import GaugePanel, { type GaugeConfig, GaugeConfigModal } from "./GaugePanel";
+import GraphPanel, { type GraphConfig, GraphConfigModal } from "./GraphPanel";
+import ImagePanel, { type ImageConfig, ImageConfigModal } from "./ImagePanel";
+import InputPanel, { type InputConfig, InputConfigModal } from "./InputPanel";
+import LogicPanel, { type LogicConfig, LogicConfigModal } from "./LogicPanel";
+import LogPanel, { type LogConfig, LogConfigModal } from "./LogPanel";
 import { mqttTopicMatches } from "./logicUtils";
-import TextPanel, { TextConfigModal, type TextConfig } from "./TextPanel";
+import { describeTemplate, payloadIssue, VALUE_TOKEN } from "./payloadShape";
 import SeparatorPanel, {
-  SeparatorConfigModal,
   type SeparatorConfig,
+  SeparatorConfigModal,
 } from "./SeparatorPanel";
-import ImagePanel, { ImageConfigModal, type ImageConfig } from "./ImagePanel";
-import TogglePanel, {
-  ToggleConfigModal,
-  type ToggleConfig,
-} from "./TogglePanel";
 import SliderPanel, {
-  SliderConfigModal,
   type SliderConfig,
+  SliderConfigModal,
 } from "./SliderPanel";
 import { DEFAULT_MAX, DEFAULT_MIN } from "./sliderUtils";
-import { VALUE_TOKEN, describeTemplate, payloadIssue } from "./payloadShape";
+import TextPanel, { type TextConfig, TextConfigModal } from "./TextPanel";
+import TogglePanel, {
+  type ToggleConfig,
+  ToggleConfigModal,
+} from "./TogglePanel";
 import {
   DEFAULT_OFF_PAYLOAD,
   DEFAULT_ON_PAYLOAD,
   toggleWritePayloads,
 } from "./toggleUtils";
+import type { PanelDefinition, ValidationResult } from "./types";
 
 /**
  * The command topic of a publishing panel: it has to exist, and it cannot carry
@@ -130,7 +130,7 @@ export const gaugePanelDefinition: PanelDefinition<GaugeConfig> = {
     </div>
   ),
   Component: GaugePanel,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // biome-ignore lint/suspicious/noExplicitAny: panel definitions use heterogeneous config shapes
   ConfigModal: GaugeConfigModal as any,
 };
 
@@ -165,7 +165,7 @@ export const logPanelDefinition: PanelDefinition<LogConfig> = {
     </div>
   ),
   Component: LogPanel,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // biome-ignore lint/suspicious/noExplicitAny: panel definitions use heterogeneous config shapes
   ConfigModal: LogConfigModal as any,
 };
 
@@ -200,7 +200,7 @@ export const graphPanelDefinition: PanelDefinition<GraphConfig> = {
     </div>
   ),
   Component: GraphPanel,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // biome-ignore lint/suspicious/noExplicitAny: panel definitions use heterogeneous config shapes
   ConfigModal: GraphConfigModal as any,
 };
 
@@ -243,7 +243,7 @@ export const brokerStatsPanelDefinition: PanelDefinition<BrokerStatsConfig> = {
     </div>
   ),
   Component: BrokerStatsPanel,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // biome-ignore lint/suspicious/noExplicitAny: panel definitions use heterogeneous config shapes
   ConfigModal: BrokerStatsConfigModal as any,
 };
 
@@ -261,7 +261,7 @@ export const buttonPanelDefinition: PanelDefinition<ButtonConfig> = {
     </div>
   ),
   Component: ButtonPanel,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // biome-ignore lint/suspicious/noExplicitAny: panel definitions use heterogeneous config shapes
   ConfigModal: ButtonConfigModal as any,
 };
 
@@ -292,7 +292,7 @@ export const inputPanelDefinition: PanelDefinition<InputConfig> = {
     </div>
   ),
   Component: InputPanel,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // biome-ignore lint/suspicious/noExplicitAny: panel definitions use heterogeneous config shapes
   ConfigModal: InputConfigModal as any,
 };
 
@@ -340,7 +340,7 @@ export const cronPanelDefinition: PanelDefinition<CronConfig> = {
     </div>
   ),
   Component: CronPanel,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // biome-ignore lint/suspicious/noExplicitAny: panel definitions use heterogeneous config shapes
   ConfigModal: CronConfigModal as any,
 };
 
@@ -431,7 +431,7 @@ export const logicPanelDefinition: PanelDefinition<LogicConfig> = {
     </div>
   ),
   Component: LogicPanel,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // biome-ignore lint/suspicious/noExplicitAny: panel definitions use heterogeneous config shapes
   ConfigModal: LogicConfigModal as any,
 };
 
@@ -527,7 +527,7 @@ export const togglePanelDefinition: PanelDefinition<ToggleConfig> = {
     </div>
   ),
   Component: TogglePanel,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // biome-ignore lint/suspicious/noExplicitAny: panel definitions use heterogeneous config shapes
   ConfigModal: ToggleConfigModal as any,
 };
 
@@ -604,7 +604,7 @@ export const sliderPanelDefinition: PanelDefinition<SliderConfig> = {
     </div>
   ),
   Component: SliderPanel,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // biome-ignore lint/suspicious/noExplicitAny: panel definitions use heterogeneous config shapes
   ConfigModal: SliderConfigModal as any,
 };
 
@@ -631,7 +631,7 @@ export const textPanelDefinition: PanelDefinition<TextConfig> = {
     </div>
   ),
   Component: TextPanel,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // biome-ignore lint/suspicious/noExplicitAny: panel definitions use heterogeneous config shapes
   ConfigModal: TextConfigModal as any,
 };
 
@@ -663,7 +663,7 @@ export const separatorPanelDefinition: PanelDefinition<SeparatorConfig> = {
     </div>
   ),
   Component: SeparatorPanel,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // biome-ignore lint/suspicious/noExplicitAny: panel definitions use heterogeneous config shapes
   ConfigModal: SeparatorConfigModal as any,
 };
 
@@ -689,6 +689,6 @@ export const imagePanelDefinition: PanelDefinition<ImageConfig> = {
     </div>
   ),
   Component: ImagePanel,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // biome-ignore lint/suspicious/noExplicitAny: panel definitions use heterogeneous config shapes
   ConfigModal: ImageConfigModal as any,
 };

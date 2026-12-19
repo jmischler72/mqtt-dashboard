@@ -1,27 +1,27 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import {
-  RiSettings3Line,
-  RiCloseLine,
-  RiPushpinLine,
-  RiPushpinFill,
-  RiServerLine,
-  RiHashtag,
-  RiErrorWarningLine,
-} from "react-icons/ri";
-import { MdContentCopy, MdHorizontalRule } from "react-icons/md";
 import { createPortal } from "react-dom";
+import { IoIosArrowDown } from "react-icons/io";
+import { MdContentCopy, MdHorizontalRule } from "react-icons/md";
+import {
+  RiCloseLine,
+  RiErrorWarningLine,
+  RiHashtag,
+  RiPushpinFill,
+  RiPushpinLine,
+  RiServerLine,
+  RiSettings3Line,
+} from "react-icons/ri";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api/client";
-import type { Panel } from "../pages/DashboardPage";
 import type { BrokerStatus } from "../hooks/useBrokers";
+import type { Panel } from "../pages/DashboardPage";
 import type { Dashboard } from "./DashboardSelector";
-import { IoIosArrowDown } from "react-icons/io";
 import {
-  getPanelDefinition,
-  defaultValidateWarning,
   defaultBuildHeaderMeta,
-  defaultResolvePickedTopic,
   defaultCheckEmpty,
+  defaultResolvePickedTopic,
+  defaultValidateWarning,
+  getPanelDefinition,
   PanelEmptyState,
 } from "./panels";
 

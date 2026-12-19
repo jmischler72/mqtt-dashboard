@@ -1,26 +1,26 @@
-import { useRef, useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  MdSearch,
   MdAdd,
-  MdFileUpload,
-  MdFileDownload,
   MdContentCopy,
   MdEdit,
+  MdFileDownload,
+  MdFileUpload,
+  MdSearch,
 } from "react-icons/md";
 import { RiCloseLine } from "react-icons/ri";
 import { api } from "../api/client";
+import {
+  DASHBOARD_TEMPLATES,
+  type DashboardTemplate,
+  templateToImportPayload,
+} from "../data/dashboardTemplates";
+import { desktopBridge, isWailsDesktop } from "../desktop/bridge";
 import type { Panel } from "../pages/DashboardPage";
 import {
   buildDashboardExport,
   exportDashboard,
   parseDashboardImport,
 } from "../utils/dashboardIO";
-import {
-  DASHBOARD_TEMPLATES,
-  templateToImportPayload,
-  type DashboardTemplate,
-} from "../data/dashboardTemplates";
-import { desktopBridge, isWailsDesktop } from "../desktop/bridge";
 
 export interface Dashboard {
   id: string;

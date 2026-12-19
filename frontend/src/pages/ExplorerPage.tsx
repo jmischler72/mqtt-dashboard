@@ -1,14 +1,14 @@
-import { useEffect, useId, useMemo, useState, useRef } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { RiCloseLine } from "react-icons/ri";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
+import ExplorerPublishPanel from "../components/explorer/ExplorerPublishPanel";
+import TopicTree from "../components/explorer/TopicTree";
+import { topicMatchesFilter } from "../components/explorer/topicFilterUtils";
+import GraphPanel from "../components/panels/GraphPanel";
+import LogPanel from "../components/panels/LogPanel";
 import { useBrokerStatuses } from "../hooks/useBrokers";
 import { useWebSocket } from "../hooks/useWebSocket";
-import TopicTree from "../components/explorer/TopicTree";
-import LogPanel from "../components/panels/LogPanel";
-import GraphPanel from "../components/panels/GraphPanel";
-import ExplorerPublishPanel from "../components/explorer/ExplorerPublishPanel";
-import { topicMatchesFilter } from "../components/explorer/topicFilterUtils";
 
 interface WSMessage {
   topic: string;

@@ -1,39 +1,40 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MdShowChart } from "react-icons/md";
-import { useWebSocket } from "../../hooks/useWebSocket";
 import { api } from "../../api/client";
+import type { BrokerStatus } from "../../hooks/useBrokers";
 import { usePanelSize } from "../../hooks/usePanelSize";
 import { usePayloadSample } from "../../hooks/usePayloadSample";
-import type { BrokerStatus } from "../../hooks/useBrokers";
+import { useWebSocket } from "../../hooks/useWebSocket";
 import {
   BrokerTopicCard,
+  brokerPresence,
+  brokerRules,
   ChoiceCards,
   ConfigCard,
   ConfigGroup,
   DisclosureCard,
+  defaultBrokerId,
   FieldRow,
   NumberRangeRow,
   PanelConfigModal,
   PayloadBuilder,
   PayloadSummary,
-  SwitchRow,
-  brokerPresence,
-  brokerRules,
-  defaultBrokerId,
   payloadRules,
+  SwitchRow,
   topicRules,
   useConfigValidation,
 } from "./config";
-import { VALUE_TOKEN, readShape, templateFromValueKey } from "./payloadShape";
 import {
   appendPoint,
   autoNumericPayload,
   buildAreaPath,
   buildLinePath,
+  type CurveType,
   computeBounds,
   formatDateTimeLabel,
   formatTimeLabel,
   formatValue,
+  type GraphSeries,
   graphReadTemplate,
   midnightTicks,
   nearestPoint,
@@ -43,9 +44,8 @@ import {
   seriesColor,
   trimSeries,
   valueTicks,
-  type CurveType,
-  type GraphSeries,
 } from "./graphUtils";
+import { readShape, templateFromValueKey, VALUE_TOKEN } from "./payloadShape";
 
 export interface GraphConfig {
   topics?: string;
