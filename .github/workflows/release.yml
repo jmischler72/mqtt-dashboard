@@ -113,7 +113,7 @@ jobs:
             "$DOKPLOY_WEBHOOK_URL"
 
   desktop-release:
-    name: Build & Release Desktop App (${{ matrix.os }})
+    name: Build & Release Desktop App (${{ matrix.os }}/${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
@@ -122,10 +122,19 @@ jobs:
       matrix:
         include:
           - os: linux
+            arch: amd64
             runner: ubuntu-latest
+          - os: linux
+            arch: arm64
+            runner: ubuntu-24.04-arm
           - os: darwin
+            arch: universal
             runner: macos-latest
           - os: windows
+            arch: amd64
+            runner: ubuntu-latest
+          - os: windows
+            arch: arm64
             runner: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -161,7 +170,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
           GOTOOLCHAIN=auto go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
-          sudo curl -fsSL -o /usr/local/bin/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          APPIMAGE_ARCH="x86_64"
+          if [ "${{ matrix.arch }}" = "arm64" ]; then
+            APPIMAGE_ARCH="aarch64"
+          fi
+          sudo curl -fsSL -o /usr/local/bin/appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${APPIMAGE_ARCH}.AppImage"
           sudo chmod +x /usr/local/bin/appimagetool
 
       - name: Install Windows packager (NSIS)
@@ -189,7 +202,7 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ needs.release-please.outputs.version }}
-        run: task package GOOS="${{ matrix.os }}" VERSION="$VERSION"
+        run: task package GOOS="${{ matrix.os }}" GOARCH="${{ matrix.arch }}" VERSION="$VERSION"
 
       - name: Upload Desktop Release Assets
         shell: bash
@@ -203,17 +216,81 @@ jobs:
           ASSETS=()
           case "${{ matrix.os }}" in
             linux)
-              ASSETS=(bin/mqtt-dashboard_${VERSION}_linux_*.AppImage bin/mqtt-dashboard_${VERSION}_linux_*.deb)
+              ASSETS=(bin/mqtt-dashboard_${VERSION}_linux_${{ matrix.arch }}.AppImage bin/mqtt-dashboard_${VERSION}_linux_${{ matrix.arch }}.deb)
               ;;
             darwin)
               ASSETS=(bin/mqtt-dashboard_${VERSION}_darwin_universal.dmg)
               ;;
             windows)
-              ASSETS=(bin/mqtt-dashboard_${VERSION}_windows_*.exe)
+              ASSETS=(bin/mqtt-dashboard_${VERSION}_windows_${{ matrix.arch }}.exe bin/mqtt-dashboard_${VERSION}_windows_${{ matrix.arch }}-setup.exe)
               ;;
           esac
           if [ ${#ASSETS[@]} -eq 0 ]; then
-            echo "No desktop assets found for ${{ matrix.os }}"
+            echo "No desktop assets found for ${{ matrix.os }}/${{ matrix.arch }}"
             exit 1
           fi
           gh release upload "$TAG" "${ASSETS[@]}" --clobber
+
+  update-release-notes:
+    name: Update Release Notes with Downloads
+    runs-on: ubuntu-latest
+    needs: [release-please, binary-release, desktop-release, docker-build-push]
+    if: needs.release-please.outputs.release_created == 'true'
+    steps:
+      - name: Prepend Downloads section to GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+          VERSION: ${{ needs.release-please.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
+          EXISTING_BODY="$(gh release view "$TAG" --repo "$REPO" --json body -q .body)"
+
+          # Strip any previously injected downloads block so re-runs stay idempotent
+          CLEAN_BODY="$(printf '%s\n' "$EXISTING_BODY" | awk '
+            /<!-- downloads:start -->/ { skip=1; next }
+            /<!-- downloads:end -->/ { skip=0; next }
+            !skip { print }
+          ' | sed -e '/./,$!d')"
+
+          cat <<EOF > release-notes.md
+          <!-- downloads:start -->
+          ## Downloads
+
+          ### Desktop App (GUI)
+
+          | Platform | Architecture | Downloads |
+          | --- | --- | --- |
+          | **Windows** | \`amd64\` (x64) | [Installer (\`-setup.exe\`)](${BASE_URL}/mqtt-dashboard_${VERSION}_windows_amd64-setup.exe) · [Portable (\`.exe\`)](${BASE_URL}/mqtt-dashboard_${VERSION}_windows_amd64.exe) |
+          | **Windows** | \`arm64\` | [Installer (\`-setup.exe\`)](${BASE_URL}/mqtt-dashboard_${VERSION}_windows_arm64-setup.exe) · [Portable (\`.exe\`)](${BASE_URL}/mqtt-dashboard_${VERSION}_windows_arm64.exe) |
+          | **macOS** | Universal (Apple Silicon & Intel) | [Disk Image (\`.dmg\`)](${BASE_URL}/mqtt-dashboard_${VERSION}_darwin_universal.dmg) |
+          | **Linux** | \`amd64\` (x64) | [AppImage](${BASE_URL}/mqtt-dashboard_${VERSION}_linux_amd64.AppImage) · [Debian/Ubuntu (\`.deb\`)](${BASE_URL}/mqtt-dashboard_${VERSION}_linux_amd64.deb) |
+          | **Linux** | \`arm64\` | [AppImage](${BASE_URL}/mqtt-dashboard_${VERSION}_linux_arm64.AppImage) · [Debian/Ubuntu (\`.deb\`)](${BASE_URL}/mqtt-dashboard_${VERSION}_linux_arm64.deb) |
+
+          > **Note:** Desktop binaries are currently unsigned. On Windows SmartScreen, click **More info → Run anyway**. On macOS, right-click the app → **Open** (or run \`xattr -cr "/Applications/MQTT Dashboard.app"\`).
+
+          ### Standalone Server (Headless)
+
+          | Platform | \`amd64\` (x64) | \`arm64\` |
+          | --- | --- | --- |
+          | **Linux** | [\`.tar.gz\`](${BASE_URL}/mqtt-dashboard-server_${VERSION}_linux_amd64.tar.gz) | [\`.tar.gz\`](${BASE_URL}/mqtt-dashboard-server_${VERSION}_linux_arm64.tar.gz) |
+          | **macOS** | [\`.tar.gz\`](${BASE_URL}/mqtt-dashboard-server_${VERSION}_darwin_amd64.tar.gz) | [\`.tar.gz\`](${BASE_URL}/mqtt-dashboard-server_${VERSION}_darwin_arm64.tar.gz) |
+          | **Windows** | [\`.zip\`](${BASE_URL}/mqtt-dashboard-server_${VERSION}_windows_amd64.zip) | [\`.zip\`](${BASE_URL}/mqtt-dashboard-server_${VERSION}_windows_arm64.zip) |
+
+          Checksums: [\`checksums-server.txt\`](${BASE_URL}/checksums-server.txt)
+
+          ### Docker
+
+          \`\`\`bash
+          docker pull ghcr.io/${REPO}:${TAG}
+          \`\`\`
+
+          ---
+          <!-- downloads:end -->
+
+          EOF
+          printf '%s\n' "$CLEAN_BODY" >> release-notes.md
+          gh release edit "$TAG" --repo "$REPO" --notes-file release-notes.md

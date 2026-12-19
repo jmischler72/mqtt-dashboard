@@ -53,9 +53,9 @@ Existing tools are either **purely ephemeral topic viewers** (where configuratio
 
 Download the native desktop app from **[GitHub Releases](https://github.com/jmischler72/mqtt-dashboard/releases)** — zero open ports by default, native file pickers, and on-demand localhost MCP:
 
-- **Windows**: `mqtt-dashboard_<version>_windows_amd64-setup.exe` (installer) or portable `.exe`
+- **Windows**: `mqtt-dashboard_<version>_windows_<amd64|arm64>-setup.exe` (installer) or portable `.exe`
 - **macOS**: `mqtt-dashboard_<version>_darwin_universal.dmg` (Apple Silicon & Intel)
-- **Linux**: `mqtt-dashboard_<version>_linux_amd64.AppImage` or `.deb`
+- **Linux**: `mqtt-dashboard_<version>_linux_<amd64|arm64>.AppImage` or `.deb`
 
 Data is stored automatically in your OS user config directory (`%APPDATA%\mqtt-dashboard`, `~/Library/Application Support/mqtt-dashboard`, or `~/.config/mqtt-dashboard`).
 

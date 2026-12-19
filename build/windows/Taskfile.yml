@@ -4,7 +4,15 @@ tasks:
   generate:syso:
     summary: Embed Windows icon and version manifest into backend resource file
     cmds:
-      - wails3 generate syso -arch {{.GOARCH | default "amd64"}} -icon build/windows/icon.ico -manifest build/windows/wails.exe.manifest -info build/windows/info.json -out backend/wails_windows_{{.GOARCH | default "amd64"}}.syso
+      - |
+        RAW_VER="{{.VERSION}}"
+        BASE_VER="${RAW_VER#v}"
+        NUM_VER="$(printf '%s' "$BASE_VER" | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' || echo '0.0.0')"
+        FIXED_VER="${NUM_VER}.0"
+        TMP_INFO="$(mktemp)"
+        trap 'rm -f "$TMP_INFO"' EXIT
+        sed -e "s/\"0.0.0.0\"/\"${FIXED_VER}\"/g" -e "s/\"0.0.0\"/\"${BASE_VER}\"/g" build/windows/info.json > "$TMP_INFO"
+        wails3 generate syso -arch {{.GOARCH | default "amd64"}} -icon build/windows/icon.ico -manifest build/windows/wails.exe.manifest -info "$TMP_INFO" -out backend/wails_windows_{{.GOARCH | default "amd64"}}.syso
 
   build:
     summary: Build Windows desktop executable (mqtt-dashboard.exe)
@@ -26,8 +34,13 @@ tasks:
     cmds:
       - cp "{{.BIN_DIR}}/mqtt-dashboard.exe" "{{.BIN_DIR}}/mqtt-dashboard_{{.VERSION}}_windows_{{.GOARCH | default "amd64"}}.exe"
       - |
+        RAW_VER="{{.VERSION}}"
+        BASE_VER="${RAW_VER#v}"
+        NUM_VER="$(printf '%s' "$BASE_VER" | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' || echo '0.0.0')"
+        FIXED_VER="${NUM_VER}.0"
         makensis \
           -DVERSION="{{.VERSION}}" \
+          -DVI_VERSION="${FIXED_VER}" \
           -DBINARY_PATH="../../../{{.BIN_DIR}}/mqtt-dashboard.exe" \
           -DOUTFILE="../../../{{.BIN_DIR}}/mqtt-dashboard_{{.VERSION}}_windows_{{.GOARCH | default "amd64"}}-setup.exe" \
           build/windows/nsis/project.nsi

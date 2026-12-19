@@ -9,6 +9,9 @@ Unicode true
 !ifndef VERSION
   !define VERSION "0.0.0"
 !endif
+!ifndef VI_VERSION
+  !define VI_VERSION "0.0.0.0"
+!endif
 !ifndef OUTFILE
   !define OUTFILE "../../../bin/mqtt-dashboard-setup.exe"
 !endif
@@ -23,7 +26,7 @@ OutFile "${OUTFILE}"
 InstallDir "$LOCALAPPDATA\Programs\MQTT Dashboard"
 InstallDirRegKey HKCU "Software\MQTT Dashboard" "InstallDir"
 RequestExecutionLevel user
-SetCompressor /SOLID lzma
+SetCompressor zlib
 
 !define MUI_ICON "../icon.ico"
 !define MUI_UNICON "../icon.ico"
@@ -39,6 +42,15 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_UNPAGE_INSTFILES
 
 !insertmacro MUI_LANGUAGE "English"
+
+VIProductVersion "${VI_VERSION}"
+VIFileVersion "${VI_VERSION}"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "ProductName" "${PRODUCT_NAME}"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "CompanyName" "${PRODUCT_PUBLISHER}"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "FileDescription" "${PRODUCT_NAME} Installer"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "FileVersion" "${VERSION}"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "ProductVersion" "${VERSION}"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "LegalCopyright" "Copyright (c) ${PRODUCT_PUBLISHER}"
 
 Section "MainSection" SEC01
   SetOutPath "$INSTDIR"

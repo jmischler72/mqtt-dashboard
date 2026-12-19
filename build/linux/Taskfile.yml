@@ -18,6 +18,8 @@ tasks:
   create:appimage:
     summary: Package Linux .AppImage
     deps: [build]
+    vars:
+      APPIMAGE_ARCH: '{{if eq (.GOARCH | default "amd64") "arm64"}}aarch64{{else}}x86_64{{end}}'
     cmds:
       - rm -rf build/linux/AppDir
       - mkdir -p build/linux/AppDir/usr/bin build/linux/AppDir/usr/share/applications build/linux/AppDir/usr/share/icons/hicolor/256x256/apps
@@ -34,7 +36,7 @@ tasks:
         exec "${HERE}/usr/bin/mqtt-dashboard" "$@"
         EOF
         chmod +x build/linux/AppDir/AppRun
-      - ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 appimagetool build/linux/AppDir "{{.BIN_DIR}}/mqtt-dashboard_{{.VERSION}}_linux_{{.GOARCH | default "amd64"}}.AppImage"
+      - ARCH={{.APPIMAGE_ARCH}} APPIMAGE_EXTRACT_AND_RUN=1 appimagetool build/linux/AppDir "{{.BIN_DIR}}/mqtt-dashboard_{{.VERSION}}_linux_{{.GOARCH | default "amd64"}}.AppImage"
       - rm -rf build/linux/AppDir
 
   create:deb:
@@ -42,6 +44,7 @@ tasks:
     deps: [build]
     env:
       VERSION: '{{.VERSION}}'
+      GOARCH: '{{.GOARCH | default "amd64"}}'
     cmds:
       - nfpm package -p deb -f build/linux/nfpm/nfpm.yaml -t "{{.BIN_DIR}}/mqtt-dashboard_{{.VERSION}}_linux_{{.GOARCH | default "amd64"}}.deb"
 
