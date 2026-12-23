@@ -441,7 +441,7 @@ const LogMessageItem = memo(function LogMessageItem({
         <button
           type="button"
           onClick={() => setExpanded((e) => !e)}
-          className="badge badge-xs badge-primary badge-outline hover:badge-primary ml-1 gap-0.5 cursor-pointer align-middle"
+          className="badge badge-xs badge-info badge-outline hover:badge-info ml-1 gap-0.5 cursor-pointer align-middle"
           title="Inspect MQTT v5 properties & headers"
         >
           <span>{headerCount > 0 ? `${headerCount} hdr` : "v5"}</span>
@@ -496,13 +496,13 @@ const LogMessageItem = memo(function LogMessageItem({
 
           {props.user_properties && props.user_properties.length > 0 && (
             <div>
-              <div className="text-[10px] uppercase tracking-wider text-neutral-content/45 mb-0.5">
+              <div className="text-[10px] uppercase tracking-wider text-neutral-content/50 mb-0.5">
                 User Properties
               </div>
               <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 bg-neutral/40 rounded px-2 py-1">
                 {props.user_properties.map((up, idx) => (
                   <div key={`${up.key}-${idx}`} className="contents">
-                    <span className="text-primary font-semibold">{up.key}</span>
+                    <span className="text-info font-semibold">{up.key}</span>
                     <span className="text-neutral-content/90 break-all">
                       {up.value}
                     </span>
@@ -515,13 +515,13 @@ const LogMessageItem = memo(function LogMessageItem({
           {formattedJson && (
             <div>
               <div className="flex items-center justify-between mb-0.5">
-                <span className="text-[10px] uppercase tracking-wider text-neutral-content/45">
+                <span className="text-[10px] uppercase tracking-wider text-neutral-content/50">
                   Formatted JSON
                 </span>
                 <button
                   type="button"
                   onClick={handleCopyJson}
-                  className="btn btn-ghost btn-xs btn-square h-5 w-5 min-h-0"
+                  className="btn btn-ghost btn-xs btn-square h-5 w-5 min-h-0 text-neutral-content/70 hover:text-neutral-content"
                   title="Copy JSON"
                 >
                   {copiedPayload ? (
