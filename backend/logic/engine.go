@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"mqtt-dashboard/models"
 	mqttclient "mqtt-dashboard/mqtt"
 )
 
@@ -432,7 +433,7 @@ func (e *Engine) guardLookupLocked() GuardLookup {
 
 // buildGuardHandler builds a stable message handler for guard-only topic updates.
 func (e *Engine) buildGuardHandler(brokerID, topic string) mqttclient.MessageHandler {
-	return func(msgTopic string, payload []byte, qos byte, retained bool, sourcePanelID string) {
+	return func(msgTopic string, payload []byte, qos byte, retained bool, sourcePanelID string, _ *models.MessageProperties) {
 		e.mu.Lock()
 		defer e.mu.Unlock()
 
@@ -447,7 +448,7 @@ func (e *Engine) buildGuardHandler(brokerID, topic string) mqttclient.MessageHan
 func (e *Engine) buildTriggerHandler(brokerID, filter string) mqttclient.MessageHandler {
 	key := brokerTopic{brokerID: brokerID, topic: filter}
 
-	return func(msgTopic string, payload []byte, qos byte, retained bool, sourcePanelID string) {
+	return func(msgTopic string, payload []byte, qos byte, retained bool, sourcePanelID string, _ *models.MessageProperties) {
 		e.mu.Lock()
 		defer e.mu.Unlock()
 

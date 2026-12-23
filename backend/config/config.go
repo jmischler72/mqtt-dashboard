@@ -15,24 +15,25 @@ import (
 )
 
 type ConfigBroker struct {
-	ID             string `json:"id"`
-	Name           string `json:"name"`
-	Host           string `json:"host"`
-	Port           int    `json:"port"`
-	ClientID       string `json:"client_id"`
-	Username       string `json:"username"`
-	Password       string `json:"password"`
-	IsEnabled      bool   `json:"is_enabled"`
-	SortOrder      int    `json:"sort_order"`
-	AuthMode       string `json:"auth_mode"`
-	TLSEnabled     bool   `json:"tls_enabled"`
-	TLSSkipVerify  bool   `json:"tls_skip_verify"`
-	CACert         string `json:"ca_cert"`
-	ClientCert     string `json:"client_cert"`
-	ClientKey      string `json:"client_key"`
-	CACertFile     string `json:"ca_cert_file"`
-	ClientCertFile string `json:"client_cert_file"`
-	ClientKeyFile  string `json:"client_key_file"`
+	ID              string `json:"id"`
+	Name            string `json:"name"`
+	Host            string `json:"host"`
+	Port            int    `json:"port"`
+	ClientID        string `json:"client_id"`
+	Username        string `json:"username"`
+	Password        string `json:"password"`
+	IsEnabled       bool   `json:"is_enabled"`
+	SortOrder       int    `json:"sort_order"`
+	AuthMode        string `json:"auth_mode"`
+	TLSEnabled      bool   `json:"tls_enabled"`
+	TLSSkipVerify   bool   `json:"tls_skip_verify"`
+	CACert          string `json:"ca_cert"`
+	ClientCert      string `json:"client_cert"`
+	ClientKey       string `json:"client_key"`
+	CACertFile      string `json:"ca_cert_file"`
+	ClientCertFile  string `json:"client_cert_file"`
+	ClientKeyFile   string `json:"client_key_file"`
+	ProtocolVersion string `json:"protocol_version"`
 }
 
 type AppConfigFile struct {
@@ -150,6 +151,11 @@ func SeedBrokersFromPath(database *sql.DB, configFile string) {
 			}
 		}
 
+		protocolVersion, ok := models.NormalizeProtocolVersion(b.ProtocolVersion)
+		if !ok {
+			protocolVersion = models.ProtocolAuto
+		}
+
 		// Check if a broker with this name or host+port already exists
 		var exists int
 		err := database.QueryRow(`SELECT COUNT(*) FROM mqtt_brokers WHERE name = ? OR (host = ? AND port = ?)`, b.Name, b.Host, b.Port).Scan(&exists)
@@ -159,9 +165,9 @@ func SeedBrokersFromPath(database *sql.DB, configFile string) {
 
 		slog.Info("seeding initial broker from seed file", "name", b.Name, "host", b.Host, "port", b.Port)
 		_, err = database.Exec(
-			`INSERT INTO mqtt_brokers (id, name, host, port, client_id, username, password, is_enabled, sort_order, auth_mode, tls_enabled, tls_skip_verify, ca_cert, client_cert, client_key)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			b.ID, b.Name, b.Host, b.Port, b.ClientID, b.Username, b.Password, b.IsEnabled, i, b.AuthMode, b.TLSEnabled, b.TLSSkipVerify, b.CACert, b.ClientCert, b.ClientKey,
+			`INSERT INTO mqtt_brokers (id, name, host, port, client_id, username, password, is_enabled, sort_order, auth_mode, tls_enabled, tls_skip_verify, ca_cert, client_cert, client_key, protocol_version)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			b.ID, b.Name, b.Host, b.Port, b.ClientID, b.Username, b.Password, b.IsEnabled, i, b.AuthMode, b.TLSEnabled, b.TLSSkipVerify, b.CACert, b.ClientCert, b.ClientKey, protocolVersion,
 		)
 		if err != nil {
 			slog.Error("failed to insert initial broker from seed file", "broker", b.Name, "err", err)

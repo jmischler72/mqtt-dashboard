@@ -15,12 +15,13 @@ var errTest = errors.New("test error")
 
 // mockRegistry implements handlers.BrokerRegistry.
 type mockRegistry struct {
-	mu           sync.Mutex
-	statuses     map[string]string
-	defaultID    string
-	publishErr   error
-	addBrokerErr error
-	publishCalls []publishCall
+	mu                 sync.Mutex
+	statuses           map[string]string
+	negotiatedVersions map[string]string
+	defaultID          string
+	publishErr         error
+	addBrokerErr       error
+	publishCalls       []publishCall
 }
 
 type publishCall struct {
@@ -30,11 +31,13 @@ type publishCall struct {
 	qos      byte
 	retain   bool
 	panelID  string
+	props    *models.MessageProperties
 }
 
 func newMockRegistry() *mockRegistry {
 	return &mockRegistry{
-		statuses: make(map[string]string),
+		statuses:           make(map[string]string),
+		negotiatedVersions: make(map[string]string),
 	}
 }
 
@@ -46,6 +49,11 @@ func (m *mockRegistry) AddBroker(broker models.MQTTBroker) error {
 		return m.addBrokerErr
 	}
 	m.statuses[broker.ID] = "CONNECTED"
+	if broker.ProtocolVersion == models.ProtocolV311 {
+		m.negotiatedVersions[broker.ID] = models.ProtocolV311
+	} else {
+		m.negotiatedVersions[broker.ID] = models.ProtocolV5
+	}
 	return nil
 }
 
@@ -53,6 +61,7 @@ func (m *mockRegistry) RemoveBroker(id string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.statuses, id)
+	delete(m.negotiatedVersions, id)
 	if m.defaultID == id {
 		m.defaultID = ""
 	}
@@ -88,14 +97,24 @@ func (m *mockRegistry) StatusError(id string) string {
 	return ""
 }
 
-func (m *mockRegistry) Publish(brokerID, topic string, qos byte, retain bool, payload []byte, panelID ...string) error {
+func (m *mockRegistry) NegotiatedVersion(id string) string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.negotiatedVersions[id]
+}
+
+func (m *mockRegistry) Publish(brokerID, topic string, qos byte, retain bool, payload []byte, panelID ...string) error {
 	var pid string
 	if len(panelID) > 0 {
 		pid = panelID[0]
 	}
-	m.publishCalls = append(m.publishCalls, publishCall{brokerID, topic, payload, qos, retain, pid})
+	return m.PublishWithProps(brokerID, topic, qos, retain, payload, pid, nil)
+}
+
+func (m *mockRegistry) PublishWithProps(brokerID, topic string, qos byte, retain bool, payload []byte, panelID string, props *models.MessageProperties) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.publishCalls = append(m.publishCalls, publishCall{brokerID, topic, payload, qos, retain, panelID, props})
 	return m.publishErr
 }
 

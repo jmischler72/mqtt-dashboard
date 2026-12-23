@@ -130,7 +130,7 @@ func TestPublish_BrokerNotFound(t *testing.T) {
 
 func TestSubscribe_BrokerNotFound(t *testing.T) {
 	r := NewRegistry(nil)
-	err := r.Subscribe("missing", "test/topic", func(string, []byte, byte, bool, string) {})
+	err := r.Subscribe("missing", "test/topic", func(string, []byte, byte, bool, string, *models.MessageProperties) {})
 	if err == nil {
 		t.Error("expected error for missing broker")
 	}
@@ -139,7 +139,7 @@ func TestSubscribe_BrokerNotFound(t *testing.T) {
 func TestUnsubscribe_BrokerNotFound(t *testing.T) {
 	r := NewRegistry(nil)
 	// Should not panic
-	r.Unsubscribe("missing", "test/topic", func(string, []byte, byte, bool, string) {})
+	r.Unsubscribe("missing", "test/topic", func(string, []byte, byte, bool, string, *models.MessageProperties) {})
 }
 
 func TestWriteHistory_PersistsRecord(t *testing.T) {
@@ -190,7 +190,7 @@ func TestSubscribe_CallsManagerSubscribe(t *testing.T) {
 	r.mu.Unlock()
 
 	called := false
-	if err := r.Subscribe("b1", "my/topic", func(string, []byte, byte, bool, string) { called = true }); err != nil {
+	if err := r.Subscribe("b1", "my/topic", func(string, []byte, byte, bool, string, *models.MessageProperties) { called = true }); err != nil {
 		t.Fatalf("Subscribe: %v", err)
 	}
 
@@ -207,7 +207,7 @@ func TestUnsubscribe_CallsManagerUnsubscribe(t *testing.T) {
 	r.clients["b1"] = mgr
 	r.mu.Unlock()
 
-	h := func(string, []byte, byte, bool, string) {}
+	h := func(string, []byte, byte, bool, string, *models.MessageProperties) {}
 	mgr.subs["my/topic"] = []MessageHandler{h}
 
 	// Should not panic and should remove the handler

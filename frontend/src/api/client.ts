@@ -18,6 +18,20 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return res.json();
 }
 
+export interface UserProperty {
+  key: string;
+  value: string;
+}
+
+export interface MessageProperties {
+  content_type?: string;
+  payload_format?: number; // 0 = bytes, 1 = UTF-8 text
+  message_expiry?: number; // TTL in seconds
+  response_topic?: string;
+  correlation_data?: string;
+  user_properties?: UserProperty[];
+}
+
 export interface AutomationItem {
   panel_id: string;
   panel_title: string;
@@ -80,6 +94,7 @@ export const api = {
         source_panel_id?: string;
         source_panel_title?: string;
         source_dashboard_id?: string;
+        properties?: MessageProperties;
       }>
     >(
       `/api/explorer/history?broker_id=${encodeURIComponent(brokerId)}&topic=${encodeURIComponent(topic)}${limit !== undefined ? `&limit=${limit}` : ""}`,

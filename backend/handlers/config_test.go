@@ -880,3 +880,93 @@ func TestUpdateBroker_AllFields(t *testing.T) {
 		t.Fatalf("unexpected updated fields: %+v", b)
 	}
 }
+
+func TestCreateBroker_ProtocolVersion(t *testing.T) {
+	database := setupTestDB(t)
+	reg := newMockRegistry()
+	h := handlers.NewBrokerHandler(database, reg)
+	r := newBrokerRouter(h)
+
+	body := jsonBody(t, map[string]any{
+		"name":             "V5 Broker",
+		"host":             "localhost",
+		"port":             "1883",
+		"protocol_version": "5.0",
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/brokers", body)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201; body=%s", rec.Code, rec.Body.String())
+	}
+	var b models.MQTTBroker
+	decodeJSON(t, rec.Body, &b)
+	if b.ProtocolVersion != models.ProtocolV5 {
+		t.Errorf("ProtocolVersion = %q, want %q", b.ProtocolVersion, models.ProtocolV5)
+	}
+	if b.NegotiatedVersion != models.ProtocolV5 {
+		t.Errorf("NegotiatedVersion = %q, want %q", b.NegotiatedVersion, models.ProtocolV5)
+	}
+}
+
+func TestCreateBroker_InvalidProtocolVersion(t *testing.T) {
+	database := setupTestDB(t)
+	reg := newMockRegistry()
+	h := handlers.NewBrokerHandler(database, reg)
+	r := newBrokerRouter(h)
+
+	body := jsonBody(t, map[string]any{
+		"name":             "Bad Proto",
+		"host":             "localhost",
+		"port":             "1883",
+		"protocol_version": "9.9",
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/brokers", body)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+}
+
+func TestUpdateBroker_ProtocolVersionAndStatus(t *testing.T) {
+	database := setupTestDB(t)
+	reg := newMockRegistry()
+	h := handlers.NewBrokerHandler(database, reg)
+	r := newBrokerRouter(h)
+
+	database.Exec(`INSERT INTO mqtt_brokers (id, name, host, port, is_enabled, sort_order) VALUES ('b1', 'Test', 'localhost', 1883, 1, 0)`)
+
+	pv := "3.1.1"
+	body := jsonBody(t, map[string]any{"protocol_version": &pv})
+	req := httptest.NewRequest(http.MethodPut, "/api/brokers/b1", body)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	var b models.MQTTBroker
+	decodeJSON(t, rec.Body, &b)
+	if b.ProtocolVersion != models.ProtocolV311 || b.NegotiatedVersion != models.ProtocolV311 {
+		t.Fatalf("expected protocol_version=3.1.1 negotiated=3.1.1, got %+v", b)
+	}
+
+	// Verify /api/brokers/status includes protocol_version and negotiated_version
+	sReq := httptest.NewRequest(http.MethodGet, "/api/brokers/status", nil)
+	sRec := httptest.NewRecorder()
+	r.ServeHTTP(sRec, sReq)
+	if sRec.Code != http.StatusOK {
+		t.Fatalf("status endpoint = %d, want 200", sRec.Code)
+	}
+	var statuses []map[string]any
+	decodeJSON(t, sRec.Body, &statuses)
+	if len(statuses) != 1 || statuses[0]["protocol_version"] != "3.1.1" || statuses[0]["negotiated_version"] != "3.1.1" {
+		t.Fatalf("unexpected broker status payload: %+v", statuses)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"mqtt-dashboard/db"
+	"mqtt-dashboard/models"
 	mqttclient "mqtt-dashboard/mqtt"
 
 	"github.com/google/uuid"
@@ -90,7 +91,16 @@ func (m *mockBrokerSub) trigger(brokerID, topic string, payload []byte, sourcePa
 		if len(sourcePanelID) > 0 {
 			src = sourcePanelID[0]
 		}
-		h(topic, payload, 0, false, src)
+		h(topic, payload, 0, false, src, nil)
+	}
+}
+
+func (m *mockBrokerSub) triggerWithProps(brokerID, topic string, payload []byte, sourcePanelID string, props *models.MessageProperties) {
+	m.mu.Lock()
+	h, ok := m.subscribed[brokerID+":"+topic]
+	m.mu.Unlock()
+	if ok {
+		h(topic, payload, 0, false, sourcePanelID, props)
 	}
 }
 
@@ -557,6 +567,38 @@ func TestHub_ResolvePanelMeta(t *testing.T) {
 	c.SetPanelID("p-exists")
 	c.Send(WSMessage{Topic: "test"})
 	c.Close()
+}
+
+func TestHub_ForwardsMQTTv5Properties(t *testing.T) {
+	reg := newMockBrokerSub()
+	hub := NewHub(reg)
+	c := newTestClient(hub)
+	hub.Register(c)
+	hub.Subscribe(c, "b1", []string{"sensors/v5"})
+
+	ttl := uint32(45)
+	props := &models.MessageProperties{
+		ContentType:   "application/json",
+		MessageExpiry: &ttl,
+		UserProperties: []models.UserProperty{
+			{Key: "fw", Value: "3.0"},
+		},
+	}
+	reg.triggerWithProps("b1", "sensors/v5", []byte(`{"ok":true}`), "", props)
+
+	msg := <-c.send
+	if msg.Properties == nil {
+		t.Fatal("expected WSMessage.Properties to be populated")
+	}
+	if msg.Properties.ContentType != "application/json" {
+		t.Errorf("ContentType = %q, want application/json", msg.Properties.ContentType)
+	}
+	if msg.Properties.MessageExpiry == nil || *msg.Properties.MessageExpiry != 45 {
+		t.Errorf("MessageExpiry = %v, want 45", msg.Properties.MessageExpiry)
+	}
+	if len(msg.Properties.UserProperties) != 1 || msg.Properties.UserProperties[0].Key != "fw" {
+		t.Errorf("UserProperties = %+v", msg.Properties.UserProperties)
+	}
 }
 
 

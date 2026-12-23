@@ -117,7 +117,7 @@ func TestNewManager_InitialState(t *testing.T) {
 func TestSubscribe_StoresHandlerWithoutClient(t *testing.T) {
 	m := NewManager()
 	called := false
-	if err := m.Subscribe("test/topic", func(string, []byte, byte, bool, string) { called = true }); err != nil {
+	if err := m.Subscribe("test/topic", func(string, []byte, byte, bool, string, *models.MessageProperties) { called = true }); err != nil {
 		t.Fatalf("Subscribe: %v", err)
 	}
 	if len(m.subs["test/topic"]) != 1 {
@@ -128,8 +128,8 @@ func TestSubscribe_StoresHandlerWithoutClient(t *testing.T) {
 
 func TestSubscribe_MultipleHandlersSameTopic(t *testing.T) {
 	m := NewManager()
-	m.Subscribe("t", func(string, []byte, byte, bool, string) {}) //nolint
-	m.Subscribe("t", func(string, []byte, byte, bool, string) {}) //nolint
+	m.Subscribe("t", func(string, []byte, byte, bool, string, *models.MessageProperties) {}) //nolint
+	m.Subscribe("t", func(string, []byte, byte, bool, string, *models.MessageProperties) {}) //nolint
 	if len(m.subs["t"]) != 2 {
 		t.Errorf("subs count = %d, want 2", len(m.subs["t"]))
 	}
@@ -137,7 +137,7 @@ func TestSubscribe_MultipleHandlersSameTopic(t *testing.T) {
 
 func TestUnsubscribe_RemovesLastHandler(t *testing.T) {
 	m := NewManager()
-	h1 := func(string, []byte, byte, bool, string) {}
+	h1 := func(string, []byte, byte, bool, string, *models.MessageProperties) {}
 	m.Subscribe("test", h1) //nolint
 
 	m.Unsubscribe("test", h1)
@@ -149,8 +149,8 @@ func TestUnsubscribe_RemovesLastHandler(t *testing.T) {
 
 func TestUnsubscribe_KeepsRemainingHandlers(t *testing.T) {
 	m := NewManager()
-	h1 := func(string, []byte, byte, bool, string) {}
-	h2 := func(string, []byte, byte, bool, string) {}
+	h1 := func(string, []byte, byte, bool, string, *models.MessageProperties) {}
+	h2 := func(string, []byte, byte, bool, string, *models.MessageProperties) {}
 	m.Subscribe("test", h1) //nolint
 	m.Subscribe("test", h2) //nolint
 
@@ -164,8 +164,8 @@ func TestUnsubscribe_KeepsRemainingHandlers(t *testing.T) {
 func TestUnsubscribe_RemovesSpecificHandler(t *testing.T) {
 	m := NewManager()
 	var h1Called, h2Called bool
-	h1 := func(string, []byte, byte, bool, string) { h1Called = true }
-	h2 := func(string, []byte, byte, bool, string) { h2Called = true }
+	h1 := func(string, []byte, byte, bool, string, *models.MessageProperties) { h1Called = true }
+	h2 := func(string, []byte, byte, bool, string, *models.MessageProperties) { h2Called = true }
 
 	m.Subscribe("test", h1) //nolint
 	m.Subscribe("test", h2) //nolint
@@ -178,7 +178,7 @@ func TestUnsubscribe_RemovesSpecificHandler(t *testing.T) {
 	}
 
 	for _, h := range m.subs["test"] {
-		h("test", []byte("msg"), 0, false, "")
+		h("test", []byte("msg"), 0, false, "", nil)
 	}
 
 	if h1Called {
@@ -192,7 +192,7 @@ func TestUnsubscribe_RemovesSpecificHandler(t *testing.T) {
 func TestUnsubscribe_NonExistentTopicNoError(t *testing.T) {
 	m := NewManager()
 	// Should not panic
-	m.Unsubscribe("nope", func(string, []byte, byte, bool, string) {})
+	m.Unsubscribe("nope", func(string, []byte, byte, bool, string, *models.MessageProperties) {})
 }
 
 func TestBuildHandler_DispatchesToHandlers(t *testing.T) {
@@ -203,7 +203,7 @@ func TestBuildHandler_DispatchesToHandlers(t *testing.T) {
 
 	var got string
 	m.subs["sensor/temp"] = []MessageHandler{
-		func(topic string, payload []byte, _ byte, _ bool, _ string) {
+		func(topic string, payload []byte, _ byte, _ bool, _ string, _ *models.MessageProperties) {
 			got = topic + ":" + string(payload)
 		},
 	}
@@ -225,10 +225,10 @@ func TestBuildHandler_WildcardDispatchesToSpecificHandlers(t *testing.T) {
 	wildcardCalls := 0
 	specificCalls := 0
 	m.subs["#"] = []MessageHandler{
-		func(string, []byte, byte, bool, string) { wildcardCalls++ },
+		func(string, []byte, byte, bool, string, *models.MessageProperties) { wildcardCalls++ },
 	}
 	m.subs["sensor/temp"] = []MessageHandler{
-		func(string, []byte, byte, bool, string) { specificCalls++ },
+		func(string, []byte, byte, bool, string, *models.MessageProperties) { specificCalls++ },
 	}
 
 	handler := m.buildHandler("#")
@@ -249,7 +249,7 @@ func TestBuildHandler_WildcardDoesNotDoubleDispatch(t *testing.T) {
 		subs:   make(map[string][]MessageHandler),
 	}
 	calls := 0
-	m.subs["#"] = []MessageHandler{func(string, []byte, byte, bool, string) { calls++ }}
+	m.subs["#"] = []MessageHandler{func(string, []byte, byte, bool, string, *models.MessageProperties) { calls++ }}
 
 	handler := m.buildHandler("#")
 	handler(nil, &mockMessage{topic: "#", payload: []byte("x")})
@@ -283,7 +283,7 @@ func TestSubscribe_WithConnectedClient_SubscribesMQTT(t *testing.T) {
 		client: mock,
 	}
 
-	if err := m.Subscribe("sensor/temp", func(string, []byte, byte, bool, string) {}); err != nil {
+	if err := m.Subscribe("sensor/temp", func(string, []byte, byte, bool, string, *models.MessageProperties) {}); err != nil {
 		t.Fatalf("Subscribe: %v", err)
 	}
 
@@ -301,10 +301,10 @@ func TestSubscribe_WildcardUnsubscribesSpecifics(t *testing.T) {
 	}
 
 	// Add a specific subscription first
-	m.subs["sensor/temp"] = []MessageHandler{func(string, []byte, byte, bool, string) {}}
+	m.subs["sensor/temp"] = []MessageHandler{func(string, []byte, byte, bool, string, *models.MessageProperties) {}}
 
 	// Now subscribe to "#" — should unsubscribe sensor/temp at MQTT level
-	if err := m.Subscribe("#", func(string, []byte, byte, bool, string) {}); err != nil {
+	if err := m.Subscribe("#", func(string, []byte, byte, bool, string, *models.MessageProperties) {}); err != nil {
 		t.Fatalf("Subscribe #: %v", err)
 	}
 
@@ -322,10 +322,10 @@ func TestSubscribe_SpecificSkippedWhenWildcardActive(t *testing.T) {
 	}
 
 	// Wildcard already active
-	m.subs["#"] = []MessageHandler{func(string, []byte, byte, bool, string) {}}
+	m.subs["#"] = []MessageHandler{func(string, []byte, byte, bool, string, *models.MessageProperties) {}}
 
 	// Adding specific topic should NOT call MQTT subscribe (# already covers it)
-	if err := m.Subscribe("sensor/temp", func(string, []byte, byte, bool, string) {}); err != nil {
+	if err := m.Subscribe("sensor/temp", func(string, []byte, byte, bool, string, *models.MessageProperties) {}); err != nil {
 		t.Fatalf("Subscribe: %v", err)
 	}
 
@@ -343,7 +343,7 @@ func TestUnsubscribe_WithConnectedClient_UnsubscribesMQTT(t *testing.T) {
 		client: mock,
 	}
 
-	h := func(string, []byte, byte, bool, string) {}
+	h := func(string, []byte, byte, bool, string, *models.MessageProperties) {}
 	m.subs["test/topic"] = []MessageHandler{h}
 
 	m.Unsubscribe("test/topic", h)
@@ -361,9 +361,9 @@ func TestUnsubscribe_SpecificWhenWildcardActive_NoMQTTUnsub(t *testing.T) {
 		client: mock,
 	}
 
-	h := func(string, []byte, byte, bool, string) {}
+	h := func(string, []byte, byte, bool, string, *models.MessageProperties) {}
 	m.subs["sensor/temp"] = []MessageHandler{h}
-	m.subs["#"] = []MessageHandler{func(string, []byte, byte, bool, string) {}}
+	m.subs["#"] = []MessageHandler{func(string, []byte, byte, bool, string, *models.MessageProperties) {}}
 
 	// Removing a specific topic when '#' is active should NOT call MQTT Unsubscribe
 	m.Unsubscribe("sensor/temp", h)
@@ -381,9 +381,9 @@ func TestUnsubscribe_WildcardRemoved_RestoresSpecificTopics(t *testing.T) {
 		client: mock,
 	}
 
-	wildcardH := func(string, []byte, byte, bool, string) {}
+	wildcardH := func(string, []byte, byte, bool, string, *models.MessageProperties) {}
 	m.subs["#"] = []MessageHandler{wildcardH}
-	m.subs["sensor/temp"] = []MessageHandler{func(string, []byte, byte, bool, string) {}}
+	m.subs["sensor/temp"] = []MessageHandler{func(string, []byte, byte, bool, string, *models.MessageProperties) {}}
 
 	m.Unsubscribe("#", wildcardH)
 
@@ -461,7 +461,7 @@ func TestSubscribe_Timeout(t *testing.T) {
 		client: mock,
 	}
 
-	if err := m.Subscribe("test/topic", func(string, []byte, byte, bool, string) {}); err == nil {
+	if err := m.Subscribe("test/topic", func(string, []byte, byte, bool, string, *models.MessageProperties) {}); err == nil {
 		t.Error("expected error on subscribe timeout, got nil")
 	}
 }
@@ -477,10 +477,10 @@ func TestSubscribe_SysWildcardUnsubscribesSpecificSysTopics(t *testing.T) {
 	}
 
 	// Add a specific $SYS subscription first
-	m.subs["$SYS/broker/uptime"] = []MessageHandler{func(string, []byte, byte, bool, string) {}}
+	m.subs["$SYS/broker/uptime"] = []MessageHandler{func(string, []byte, byte, bool, string, *models.MessageProperties) {}}
 
 	// Now subscribe to "$SYS/#" — should unsubscribe $SYS/broker/uptime at MQTT level
-	if err := m.Subscribe("$SYS/#", func(string, []byte, byte, bool, string) {}); err != nil {
+	if err := m.Subscribe("$SYS/#", func(string, []byte, byte, bool, string, *models.MessageProperties) {}); err != nil {
 		t.Fatalf("Subscribe $SYS/#: %v", err)
 	}
 
@@ -507,10 +507,10 @@ func TestSubscribe_SpecificSysSkippedWhenSysWildcardActive(t *testing.T) {
 	}
 
 	// $SYS/# already active
-	m.subs["$SYS/#"] = []MessageHandler{func(string, []byte, byte, bool, string) {}}
+	m.subs["$SYS/#"] = []MessageHandler{func(string, []byte, byte, bool, string, *models.MessageProperties) {}}
 
 	// Adding specific $SYS topic should NOT call MQTT subscribe ($SYS/# covers it)
-	if err := m.Subscribe("$SYS/broker/uptime", func(string, []byte, byte, bool, string) {}); err != nil {
+	if err := m.Subscribe("$SYS/broker/uptime", func(string, []byte, byte, bool, string, *models.MessageProperties) {}); err != nil {
 		t.Fatalf("Subscribe: %v", err)
 	}
 
@@ -527,9 +527,9 @@ func TestUnsubscribe_SpecificSysWhenSysWildcardActive_NoMQTTUnsub(t *testing.T) 
 		client: mock,
 	}
 
-	h := func(string, []byte, byte, bool, string) {}
+	h := func(string, []byte, byte, bool, string, *models.MessageProperties) {}
 	m.subs["$SYS/broker/uptime"] = []MessageHandler{h}
-	m.subs["$SYS/#"] = []MessageHandler{func(string, []byte, byte, bool, string) {}}
+	m.subs["$SYS/#"] = []MessageHandler{func(string, []byte, byte, bool, string, *models.MessageProperties) {}}
 
 	// Removing a specific $SYS topic when '$SYS/#' is active should NOT call MQTT Unsubscribe
 	m.Unsubscribe("$SYS/broker/uptime", h)
@@ -547,9 +547,9 @@ func TestUnsubscribe_SysWildcardRemoved_RestoresSpecificSysTopics(t *testing.T) 
 		client: mock,
 	}
 
-	sysWildcardH := func(string, []byte, byte, bool, string) {}
+	sysWildcardH := func(string, []byte, byte, bool, string, *models.MessageProperties) {}
 	m.subs["$SYS/#"] = []MessageHandler{sysWildcardH}
-	m.subs["$SYS/broker/uptime"] = []MessageHandler{func(string, []byte, byte, bool, string) {}}
+	m.subs["$SYS/broker/uptime"] = []MessageHandler{func(string, []byte, byte, bool, string, *models.MessageProperties) {}}
 
 	m.Unsubscribe("$SYS/#", sysWildcardH)
 
@@ -583,10 +583,10 @@ func TestBuildHandler_SysWildcardDispatchesToSpecificSysHandlers(t *testing.T) {
 	sysWildcardCalls := 0
 	specificSysCalls := 0
 	m.subs["$SYS/#"] = []MessageHandler{
-		func(string, []byte, byte, bool, string) { sysWildcardCalls++ },
+		func(string, []byte, byte, bool, string, *models.MessageProperties) { sysWildcardCalls++ },
 	}
 	m.subs["$SYS/broker/uptime"] = []MessageHandler{
-		func(string, []byte, byte, bool, string) { specificSysCalls++ },
+		func(string, []byte, byte, bool, string, *models.MessageProperties) { specificSysCalls++ },
 	}
 
 	handler := m.buildHandler("$SYS/#")
@@ -607,7 +607,7 @@ func TestBuildHandler_SysWildcardDoesNotDoubleDispatch(t *testing.T) {
 		subs:   make(map[string][]MessageHandler),
 	}
 	calls := 0
-	m.subs["$SYS/#"] = []MessageHandler{func(string, []byte, byte, bool, string) { calls++ }}
+	m.subs["$SYS/#"] = []MessageHandler{func(string, []byte, byte, bool, string, *models.MessageProperties) { calls++ }}
 
 	handler := m.buildHandler("$SYS/#")
 	handler(nil, &mockMessage{topic: "$SYS/#", payload: []byte("x")})
@@ -625,8 +625,8 @@ func TestBuildHandler_WildcardSkipsSysWhenSysWildcardActive(t *testing.T) {
 		subs:   make(map[string][]MessageHandler),
 	}
 	hashCalls := 0
-	m.subs["#"] = []MessageHandler{func(string, []byte, byte, bool, string) { hashCalls++ }}
-	m.subs["$SYS/#"] = []MessageHandler{func(string, []byte, byte, bool, string) {}}
+	m.subs["#"] = []MessageHandler{func(string, []byte, byte, bool, string, *models.MessageProperties) { hashCalls++ }}
+	m.subs["$SYS/#"] = []MessageHandler{func(string, []byte, byte, bool, string, *models.MessageProperties) {}}
 
 	handler := m.buildHandler("#")
 	handler(nil, &mockMessage{topic: "$SYS/broker/uptime", payload: []byte("123")})
@@ -643,8 +643,8 @@ func TestBuildHandler_WildcardStillHandlesNonSysWhenSysWildcardActive(t *testing
 		subs:   make(map[string][]MessageHandler),
 	}
 	hashCalls := 0
-	m.subs["#"] = []MessageHandler{func(string, []byte, byte, bool, string) { hashCalls++ }}
-	m.subs["$SYS/#"] = []MessageHandler{func(string, []byte, byte, bool, string) {}}
+	m.subs["#"] = []MessageHandler{func(string, []byte, byte, bool, string, *models.MessageProperties) { hashCalls++ }}
+	m.subs["$SYS/#"] = []MessageHandler{func(string, []byte, byte, bool, string, *models.MessageProperties) {}}
 
 	handler := m.buildHandler("#")
 	handler(nil, &mockMessage{topic: "sensor/temp", payload: []byte("25")})
@@ -662,10 +662,10 @@ func TestUnsubscribe_WildcardRemoved_SkipsSysTopicsCoveredBySysWildcard(t *testi
 		client: mock,
 	}
 
-	wildcardH := func(string, []byte, byte, bool, string) {}
+	wildcardH := func(string, []byte, byte, bool, string, *models.MessageProperties) {}
 	m.subs["#"] = []MessageHandler{wildcardH}
-	m.subs["$SYS/#"] = []MessageHandler{func(string, []byte, byte, bool, string) {}}
-	m.subs["$SYS/broker/uptime"] = []MessageHandler{func(string, []byte, byte, bool, string) {}}
+	m.subs["$SYS/#"] = []MessageHandler{func(string, []byte, byte, bool, string, *models.MessageProperties) {}}
+	m.subs["$SYS/broker/uptime"] = []MessageHandler{func(string, []byte, byte, bool, string, *models.MessageProperties) {}}
 
 	m.Unsubscribe("#", wildcardH)
 
@@ -798,7 +798,7 @@ func TestBuildHandler_CorrelatesOutgoingPanelID(t *testing.T) {
 
 	var capturedSourcePanelID string
 	m.subs["home/state"] = []MessageHandler{
-		func(topic string, payload []byte, qos byte, retained bool, sourcePanelID string) {
+		func(topic string, payload []byte, qos byte, retained bool, sourcePanelID string, _ *models.MessageProperties) {
 			capturedSourcePanelID = sourcePanelID
 		},
 	}
@@ -846,8 +846,8 @@ func TestUnsubscribe_SpecificHandlerMiss_DoesNotRemoveOthers(t *testing.T) {
 	}
 
 	h1Calls := 0
-	h1 := func(string, []byte, byte, bool, string) { h1Calls++ }
-	otherHandler := func(string, []byte, byte, bool, string) {}
+	h1 := func(string, []byte, byte, bool, string, *models.MessageProperties) { h1Calls++ }
+	otherHandler := func(string, []byte, byte, bool, string, *models.MessageProperties) {}
 
 	_ = m.Subscribe("test/safe", h1)
 	if len(m.subs["test/safe"]) != 1 {

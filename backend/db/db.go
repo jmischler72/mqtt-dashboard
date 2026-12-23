@@ -56,7 +56,8 @@ func migrate(db *sql.DB) error {
 			tls_skip_verify BOOLEAN NOT NULL DEFAULT 0,
 			ca_cert TEXT,
 			client_cert TEXT,
-			client_key TEXT
+			client_key TEXT,
+			protocol_version TEXT NOT NULL DEFAULT 'auto'
 		);
 
 		CREATE TABLE IF NOT EXISTS dashboards (
@@ -100,7 +101,8 @@ func migrate(db *sql.DB) error {
 			timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
 			qos INTEGER NOT NULL DEFAULT 0,
 			retained BOOLEAN NOT NULL DEFAULT 0,
-			source_panel_id TEXT
+			source_panel_id TEXT,
+			properties_json TEXT
 		);
 
 		CREATE INDEX IF NOT EXISTS idx_mqtt_history_broker_topic_time ON mqtt_history(broker_id, topic, timestamp);
@@ -129,7 +131,11 @@ func migrate(db *sql.DB) error {
 		return fmt.Errorf("migrate app_settings add mcp_token: %w", err)
 	}
 
-	// Add qos/retained/source_panel_id columns to mqtt_history for existing databases.
+	if _, err := db.Exec(`ALTER TABLE mqtt_brokers ADD COLUMN protocol_version TEXT NOT NULL DEFAULT 'auto'`); err != nil && !isDuplicateColumnErr(err) {
+		return fmt.Errorf("migrate mqtt_brokers add protocol_version: %w", err)
+	}
+
+	// Add qos/retained/source_panel_id/properties_json columns to mqtt_history for existing databases.
 	// ALTER TABLE fails with "duplicate column" if the column already exists; that
 	// error is safe to ignore. Any other error is propagated.
 	for _, col := range []struct {
@@ -139,6 +145,7 @@ func migrate(db *sql.DB) error {
 		{`ALTER TABLE mqtt_history ADD COLUMN qos INTEGER NOT NULL DEFAULT 0`, "qos"},
 		{`ALTER TABLE mqtt_history ADD COLUMN retained BOOLEAN NOT NULL DEFAULT 0`, "retained"},
 		{`ALTER TABLE mqtt_history ADD COLUMN source_panel_id TEXT`, "source_panel_id"},
+		{`ALTER TABLE mqtt_history ADD COLUMN properties_json TEXT`, "properties_json"},
 	} {
 		if _, err := db.Exec(col.stmt); err != nil && !isDuplicateColumnErr(err) {
 			return fmt.Errorf("migrate mqtt_history add %s: %w", col.name, err)

@@ -221,3 +221,67 @@ func TestPublish_DefaultsQoS0Retain(t *testing.T) {
 		t.Error("default retain = true, want false")
 	}
 }
+
+func TestPublish_WithV5Properties(t *testing.T) {
+	db := setupTestDB(t)
+	reg := newMockRegistry()
+	reg.defaultID = "broker1"
+	h := handlers.NewPublishHandler(db, reg)
+	r := newPublishRouter(h)
+
+	body := jsonBody(t, map[string]any{
+		"topic":   "devices/sensor/cmd",
+		"payload": `{"cmd":"reboot"}`,
+		"qos":     1,
+		"properties": map[string]any{
+			"content_type":   "application/json",
+			"payload_format": 1,
+			"message_expiry": 60,
+			"user_properties": []map[string]string{
+				{"key": "trace-id", "value": "t-123"},
+			},
+		},
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/publish", body)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	if len(reg.publishCalls) != 1 || reg.publishCalls[0].props == nil {
+		t.Fatalf("expected publish call with properties, got %+v", reg.publishCalls)
+	}
+	p := reg.publishCalls[0].props
+	if p.ContentType != "application/json" || p.PayloadFormat == nil || *p.PayloadFormat != 1 || p.MessageExpiry == nil || *p.MessageExpiry != 60 {
+		t.Errorf("unexpected properties: %+v", p)
+	}
+	if len(p.UserProperties) != 1 || p.UserProperties[0].Key != "trace-id" || p.UserProperties[0].Value != "t-123" {
+		t.Errorf("unexpected user_properties: %+v", p.UserProperties)
+	}
+}
+
+func TestPublish_InvalidPayloadFormat(t *testing.T) {
+	db := setupTestDB(t)
+	reg := newMockRegistry()
+	reg.defaultID = "broker1"
+	h := handlers.NewPublishHandler(db, reg)
+	r := newPublishRouter(h)
+
+	body := jsonBody(t, map[string]any{
+		"topic":   "devices/sensor/cmd",
+		"payload": "hi",
+		"properties": map[string]any{
+			"payload_format": 2,
+		},
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/publish", body)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+}

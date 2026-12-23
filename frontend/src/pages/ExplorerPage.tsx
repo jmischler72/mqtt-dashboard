@@ -97,6 +97,10 @@ export default function ExplorerPage() {
     return brokerStatuses[0]?.id ?? "";
   }, [brokerStatuses]);
   const effectiveBrokerId = selectedBrokerId || autoSelectedBrokerId;
+  const effectiveBrokerStatus = useMemo(
+    () => brokerStatuses.find((b) => b.id === effectiveBrokerId),
+    [brokerStatuses, effectiveBrokerId],
+  );
 
   // Load topic tree when broker changes
   useEffect(() => {
@@ -351,6 +355,19 @@ export default function ExplorerPage() {
             </option>
           ))}
         </select>
+        {effectiveBrokerStatus?.status === "CONNECTED" &&
+          effectiveBrokerStatus.negotiated_version && (
+            <span
+              className={`badge badge-xs font-mono ${
+                effectiveBrokerStatus.negotiated_version === "5.0"
+                  ? "badge-primary badge-outline"
+                  : "badge-ghost"
+              }`}
+              title={`Connected via MQTT ${effectiveBrokerStatus.negotiated_version}`}
+            >
+              MQTT {effectiveBrokerStatus.negotiated_version}
+            </span>
+          )}
         <span className="text-xs text-base-content/40">
           {filterText.trim()
             ? `${filteredTopics.length} of ${displayedTopics.length} topics`
@@ -584,6 +601,7 @@ export default function ExplorerPage() {
                 <ExplorerPublishPanel
                   brokerId={effectiveBrokerId}
                   selectedTopic={selectedTopic}
+                  brokerVersion={effectiveBrokerStatus?.negotiated_version}
                 />
               </div>
             </>
