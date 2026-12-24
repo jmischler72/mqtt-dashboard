@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.18.1](https://github.com/jmischler72/mqtt-dashboard/compare/v1.18.0...v1.18.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **deps:** resolve vulnerable postcss-selector-parser and golang.org/x/net ([#293](https://github.com/jmischler72/mqtt-dashboard/issues/293)) ([64f5f68](https://github.com/jmischler72/mqtt-dashboard/commit/64f5f6887361bdb8da0754cdf8a252535005d6f4))
+
+
+### Chores
+
+* **ci:** scope desktop CI to desktop files and add fast compile check ([#295](https://github.com/jmischler72/mqtt-dashboard/issues/295)) ([1abacf5](https://github.com/jmischler72/mqtt-dashboard/commit/1abacf586f6c6e45b29935d18fb6f0872c873576))
+
 ## [1.18.0](https://github.com/jmischler72/mqtt-dashboard/compare/v1.17.0...v1.18.0) (2026-12-19)
 
 
