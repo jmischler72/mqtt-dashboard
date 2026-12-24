@@ -6,12 +6,16 @@ permissions:
 on:
   pull_request:
     paths:
-      - "backend/**"
-      - "frontend/**"
       - "build/**"
       - "Taskfile.yml"
+      - "backend/run_desktop.go"
+      - "backend/desktop_service.go"
       - ".github/workflows/desktop.yml"
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-desktop:
