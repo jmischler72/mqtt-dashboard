@@ -28,6 +28,10 @@ jobs:
               working-directory: backend
               run: go build ./...
 
+            - name: Build desktop (compile check)
+              working-directory: backend
+              run: CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags "desktop,production" -o /dev/null .
+
             - name: Test with coverage
               working-directory: backend
               run: go test ./... -coverprofile=coverage.out -count=1
