@@ -711,22 +711,8 @@ export default function Layout() {
                               className={`w-2 h-2 rounded-full shrink-0 ${statusDot[bs.status] ?? "bg-neutral"}`}
                             />
                             <span className="flex flex-col min-w-0 flex-1">
-                              <span className="flex items-center gap-1.5 min-w-0">
-                                <span className="text-sm font-medium truncate">
-                                  {bs.name}
-                                </span>
-                                {bs.status === "CONNECTED" &&
-                                  bs.negotiated_version && (
-                                    <span
-                                      className={`badge badge-xs font-mono shrink-0 ${
-                                        bs.negotiated_version === "5.0"
-                                          ? "badge-primary badge-outline"
-                                          : "badge-ghost"
-                                      }`}
-                                    >
-                                      v{bs.negotiated_version}
-                                    </span>
-                                  )}
+                              <span className="text-sm font-medium truncate">
+                                {bs.name}
                               </span>
                               <span
                                 className={`text-[11px] truncate ${

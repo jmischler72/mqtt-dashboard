@@ -884,25 +884,7 @@ export default function ConfigPage() {
 
                     {/* ── MQTT Protocol ─────────────────────────────── */}
                     <div className="border border-base-300 rounded-lg p-3 flex flex-col gap-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-sm">
-                          MQTT Protocol
-                        </span>
-                        {selectedBroker &&
-                          getBrokerStatus(selectedBroker) === "CONNECTED" &&
-                          getBrokerNegotiatedVersion(selectedBroker) && (
-                            <span
-                              className={`badge badge-xs font-mono ${
-                                getBrokerNegotiatedVersion(selectedBroker) ===
-                                "5.0"
-                                  ? "badge-primary badge-outline"
-                                  : "badge-ghost"
-                              }`}
-                            >
-                              v{getBrokerNegotiatedVersion(selectedBroker)}
-                            </span>
-                          )}
-                      </div>
+                      <span className="font-medium text-sm">MQTT Protocol</span>
                       <div
                         role="tablist"
                         className="tabs tabs-box tabs-sm grid grid-cols-3 w-full"
@@ -1142,33 +1124,20 @@ export default function ConfigPage() {
                           />
                           <span className="text-sm text-base-content/60">
                             {getBrokerStatus(selectedBroker)}
-                          </span>
-                          {getBrokerStatus(selectedBroker) === "CONNECTED" &&
-                            getBrokerNegotiatedVersion(selectedBroker) && (
-                              <span
-                                className={`badge badge-xs font-mono ${
-                                  getBrokerNegotiatedVersion(selectedBroker) ===
-                                  "5.0"
-                                    ? "badge-primary badge-outline"
-                                    : "badge-ghost"
-                                }`}
-                                title={
-                                  selectedBroker.protocol_version === "auto" &&
+                            {getBrokerStatus(selectedBroker) === "CONNECTED" &&
+                              getBrokerNegotiatedVersion(selectedBroker) && (
+                                <span className="text-xs text-base-content/50 font-mono">
+                                  {" "}
+                                  · MQTT{" "}
+                                  {getBrokerNegotiatedVersion(selectedBroker)}
+                                  {selectedBroker.protocol_version === "auto" &&
                                   getBrokerNegotiatedVersion(selectedBroker) ===
                                     "3.1.1"
-                                    ? "Negotiated MQTT 3.1.1 via automatic fallback"
-                                    : `Negotiated MQTT ${getBrokerNegotiatedVersion(selectedBroker)}`
-                                }
-                              >
-                                MQTT{" "}
-                                {getBrokerNegotiatedVersion(selectedBroker)}
-                                {selectedBroker.protocol_version === "auto" &&
-                                getBrokerNegotiatedVersion(selectedBroker) ===
-                                  "3.1.1"
-                                  ? " (fallback)"
-                                  : ""}
-                              </span>
-                            )}
+                                    ? " (fallback)"
+                                    : ""}
+                                </span>
+                              )}
+                          </span>
                         </div>
                         {getBrokerStatus(selectedBroker) === "ERROR" &&
                           getBrokerStatusError(selectedBroker) && (

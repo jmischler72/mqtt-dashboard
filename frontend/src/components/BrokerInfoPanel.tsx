@@ -159,18 +159,10 @@ export const BrokerInfoPanel: React.FC<BrokerInfoPanelProps> = ({
         {negotiatedVersion && (
           <div className="flex justify-between items-center border-b border-base-300 pb-2">
             <span className="text-sm font-medium">Protocol:</span>
-            <span className="flex items-center gap-1.5">
-              <span
-                className={`badge badge-xs font-mono ${
-                  negotiatedVersion === "5.0"
-                    ? "badge-primary badge-outline"
-                    : "badge-ghost"
-                }`}
-              >
-                MQTT {negotiatedVersion}
-              </span>
+            <span className="text-sm font-mono">
+              MQTT {negotiatedVersion}
               {protocolVersion === "auto" && negotiatedVersion === "3.1.1" && (
-                <span className="text-[11px] text-base-content/50">
+                <span className="text-xs text-base-content/50 font-sans ml-1">
                   (fallback)
                 </span>
               )}
