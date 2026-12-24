@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
-import { MdAdd } from "react-icons/md";
+import { MdAccessTime, MdAdd } from "react-icons/md";
 import {
   RiCloseLine as CloseIcon,
   RiErrorWarningLine as WarningIcon,
 } from "react-icons/ri";
 import type { MessageProperties, UserProperty } from "../../api/client";
-import { DisclosureCard, FieldRow, PublishOptionsCard } from "../panels/config";
+import { DisclosureCard, PublishOptionsCard } from "../panels/config";
 import InputPanel from "../panels/InputPanel";
 
 /**
@@ -148,51 +148,65 @@ export default function ExplorerPublishPanel({
           </p>
         )}
 
-        <FieldRow label="Content-Type">
-          <input
-            list="mqtt-v5-content-types"
-            aria-label="Content-Type"
-            className="input input-bordered w-full min-w-0 h-[30px] min-h-[30px] font-mono text-xs"
-            placeholder="application/json"
-            value={contentType}
-            onChange={(e) => setContentType(e.target.value)}
-          />
-          <datalist id="mqtt-v5-content-types">
-            {CONTENT_TYPE_PRESETS.map((ct) => (
-              <option key={ct} value={ct} />
-            ))}
-          </datalist>
-        </FieldRow>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] text-base-content/60">
+              Content-Type
+            </span>
+            <input
+              list="mqtt-v5-content-types"
+              aria-label="Content-Type"
+              className="input input-bordered input-xs font-mono w-full"
+              placeholder="application/json"
+              value={contentType}
+              onChange={(e) => setContentType(e.target.value)}
+            />
+            <datalist id="mqtt-v5-content-types">
+              {CONTENT_TYPE_PRESETS.map((ct) => (
+                <option key={ct} value={ct} />
+              ))}
+            </datalist>
+          </label>
 
-        <FieldRow label="Payload format">
-          <select
-            aria-label="Payload format"
-            className="select select-bordered w-full min-w-0 h-[30px] min-h-[30px] text-xs"
-            value={payloadFormat}
-            onChange={(e) => setPayloadFormat(e.target.value as "" | "0" | "1")}
-          >
-            <option value="">Unspecified</option>
-            <option value="1">UTF-8 Text</option>
-            <option value="0">Binary Bytes</option>
-          </select>
-        </FieldRow>
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] text-base-content/60">
+              Payload Format
+            </span>
+            <select
+              aria-label="Payload Format"
+              className="select select-bordered select-xs w-full"
+              value={payloadFormat}
+              onChange={(e) =>
+                setPayloadFormat(e.target.value as "" | "0" | "1")
+              }
+            >
+              <option value="">Unspecified</option>
+              <option value="1">UTF-8 Text</option>
+              <option value="0">Binary Bytes</option>
+            </select>
+          </label>
 
-        <FieldRow label="Expiry (TTL)">
-          <input
-            type="number"
-            min={0}
-            aria-label="Message expiry in seconds"
-            className="input input-bordered w-full min-w-0 h-[30px] min-h-[30px] font-mono text-xs"
-            placeholder="Seconds (e.g. 60)"
-            value={messageExpiry}
-            onChange={(e) => setMessageExpiry(e.target.value)}
-          />
-        </FieldRow>
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] text-base-content/60 flex items-center gap-1">
+              <MdAccessTime className="w-3 h-3" />
+              Expiry (TTL sec)
+            </span>
+            <input
+              type="number"
+              min={0}
+              aria-label="Expiry (TTL sec)"
+              className="input input-bordered input-xs font-mono w-full"
+              placeholder="60"
+              value={messageExpiry}
+              onChange={(e) => setMessageExpiry(e.target.value)}
+            />
+          </label>
+        </div>
 
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-base-content/70">
-              User properties
+            <span className="text-[11px] text-base-content/60">
+              User Properties (Headers)
             </span>
             <button
               type="button"
@@ -208,7 +222,7 @@ export default function ExplorerPublishPanel({
           {userProps.map((up, idx) => (
             <div key={idx} className="flex items-center gap-1.5">
               <input
-                className="input input-bordered h-[30px] min-h-[30px] font-mono text-xs flex-1 min-w-0"
+                className="input input-bordered input-xs font-mono flex-1 min-w-0"
                 placeholder="key (e.g. trace-id)"
                 value={up.key}
                 onChange={(e) =>
@@ -220,7 +234,7 @@ export default function ExplorerPublishPanel({
                 }
               />
               <input
-                className="input input-bordered h-[30px] min-h-[30px] font-mono text-xs flex-1 min-w-0"
+                className="input input-bordered input-xs font-mono flex-1 min-w-0"
                 placeholder="value"
                 value={up.value}
                 onChange={(e) =>
