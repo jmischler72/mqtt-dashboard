@@ -121,6 +121,7 @@ const emptyForm = () => ({
   username: "",
   password: "",
   is_enabled: true,
+  protocol_version: "auto" as "auto" | "5.0" | "3.1.1",
   auth_mode: "none",
   tls_enabled: false,
   tls_skip_verify: false,
@@ -137,6 +138,7 @@ const toForm = (b: Broker) => ({
   username: b.username ?? "",
   password: "",
   is_enabled: b.is_enabled,
+  protocol_version: (b.protocol_version ?? "auto") as "auto" | "5.0" | "3.1.1",
   auth_mode: b.auth_mode ?? "none",
   tls_enabled: b.tls_enabled ?? false,
   tls_skip_verify: b.tls_skip_verify ?? false,
@@ -505,15 +507,39 @@ export default function ConfigPage() {
     }
   };
 
-  const statusById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const s of brokerStatuses) map.set(s.id, s.status);
+  const statusEntryById = useMemo(() => {
+    const map = new Map<
+      string,
+      { status: string; negotiated_version?: string; status_error?: string }
+    >();
+    for (const s of brokerStatuses) {
+      map.set(s.id, {
+        status: s.status,
+        negotiated_version: s.negotiated_version,
+        status_error: s.status_error,
+      });
+    }
     return map;
   }, [brokerStatuses]);
 
   const getBrokerStatus = (broker: Broker) => {
     if (!broker.is_enabled) return "DISABLED";
-    return statusById.get(broker.id) ?? broker.status ?? "DISCONNECTED";
+    return (
+      statusEntryById.get(broker.id)?.status ?? broker.status ?? "DISCONNECTED"
+    );
+  };
+
+  const getBrokerNegotiatedVersion = (broker: Broker) => {
+    if (!broker.is_enabled) return undefined;
+    return (
+      statusEntryById.get(broker.id)?.negotiated_version ??
+      broker.negotiated_version
+    );
+  };
+
+  const getBrokerStatusError = (broker: Broker) => {
+    if (!broker.is_enabled) return undefined;
+    return statusEntryById.get(broker.id)?.status_error ?? broker.status_error;
   };
 
   const handleAddNew = async () => {
@@ -524,6 +550,7 @@ export default function ConfigPage() {
         port: "1883",
         is_enabled: true,
         auth_mode: "none",
+        protocol_version: "auto",
       });
       setBrokers((prev) => [...prev, created]);
       setSelectedId(created.id);
@@ -855,6 +882,51 @@ export default function ConfigPage() {
                       />
                     </fieldset>
 
+                    {/* ── MQTT Protocol ─────────────────────────────── */}
+                    <div className="border border-base-300 rounded-lg p-3 flex flex-col gap-2">
+                      <span className="font-medium text-sm">MQTT Protocol</span>
+                      <div
+                        role="tablist"
+                        className="tabs tabs-box tabs-sm grid grid-cols-3 w-full"
+                      >
+                        {(
+                          [
+                            {
+                              value: "auto",
+                              label: "Auto",
+                              tip: "MQTT 5.0 with automatic v3.1.1 fallback",
+                            },
+                            {
+                              value: "5.0",
+                              label: "MQTT 5.0",
+                              tip: "Strict MQTT 5.0",
+                            },
+                            {
+                              value: "3.1.1",
+                              label: "MQTT 3.1.1",
+                              tip: "Legacy MQTT 3.1.1",
+                            },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.value}
+                            role="tab"
+                            type="button"
+                            className={`tab w-full truncate tooltip tooltip-bottom ${form.protocol_version === opt.value ? "tab-active" : ""}`}
+                            data-tip={opt.tip}
+                            onClick={() =>
+                              setForm((prev) => ({
+                                ...prev,
+                                protocol_version: opt.value,
+                              }))
+                            }
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
                     {/* ── TLS / SSL ─────────────────────────────────── */}
                     <div className="border border-base-300 rounded-lg p-3 flex flex-col gap-3">
                       <label className="flex items-center justify-between cursor-pointer">
@@ -1052,12 +1124,25 @@ export default function ConfigPage() {
                           />
                           <span className="text-sm text-base-content/60">
                             {getBrokerStatus(selectedBroker)}
+                            {getBrokerStatus(selectedBroker) === "CONNECTED" &&
+                              getBrokerNegotiatedVersion(selectedBroker) && (
+                                <span className="text-xs text-base-content/50 font-mono">
+                                  {" "}
+                                  · MQTT{" "}
+                                  {getBrokerNegotiatedVersion(selectedBroker)}
+                                  {selectedBroker.protocol_version === "auto" &&
+                                  getBrokerNegotiatedVersion(selectedBroker) ===
+                                    "3.1.1"
+                                    ? " (fallback)"
+                                    : ""}
+                                </span>
+                              )}
                           </span>
                         </div>
                         {getBrokerStatus(selectedBroker) === "ERROR" &&
-                          selectedBroker.status_error && (
-                            <p className="text-error text-xs">
-                              {selectedBroker.status_error}
+                          getBrokerStatusError(selectedBroker) && (
+                            <p className="text-error text-xs font-mono">
+                              {getBrokerStatusError(selectedBroker)}
                             </p>
                           )}
                       </div>
@@ -1071,6 +1156,10 @@ export default function ConfigPage() {
                       isConnected={
                         getBrokerStatus(selectedBroker) === "CONNECTED"
                       }
+                      protocolVersion={selectedBroker.protocol_version}
+                      negotiatedVersion={getBrokerNegotiatedVersion(
+                        selectedBroker,
+                      )}
                     />
                   </div>
                 )}

@@ -14,7 +14,9 @@ type BrokerRegistry interface {
 	DefaultBrokerID() string
 	Status(id string) string
 	StatusError(id string) string
+	NegotiatedVersion(id string) string
 	Publish(brokerID, topic string, qos byte, retain bool, payload []byte, panelID ...string) error
+	PublishWithProps(brokerID, topic string, qos byte, retain bool, payload []byte, panelID string, props *models.MessageProperties) error
 	GetStats(brokerID string) *models.BrokerStats
 }
 

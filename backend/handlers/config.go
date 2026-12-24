@@ -24,7 +24,7 @@ func NewBrokerHandler(db *sql.DB, registry BrokerRegistry) *BrokerHandler {
 
 // ListBrokers returns all brokers ordered by sort_order, augmented with runtime status.
 func (h *BrokerHandler) ListBrokers(w http.ResponseWriter, r *http.Request) {
-	rows, err := h.db.Query(`SELECT id, name, host, port, COALESCE(client_id,''), COALESCE(username,''), is_enabled, sort_order, COALESCE(auth_mode,'none'), tls_enabled, tls_skip_verify, COALESCE(ca_cert,''), COALESCE(client_cert,'') FROM mqtt_brokers ORDER BY sort_order ASC`)
+	rows, err := h.db.Query(`SELECT id, name, host, port, COALESCE(client_id,''), COALESCE(username,''), is_enabled, sort_order, COALESCE(auth_mode,'none'), tls_enabled, tls_skip_verify, COALESCE(ca_cert,''), COALESCE(client_cert,''), COALESCE(protocol_version,'auto') FROM mqtt_brokers ORDER BY sort_order ASC`)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -35,7 +35,7 @@ func (h *BrokerHandler) ListBrokers(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var b models.MQTTBroker
 		var caCert, clientCert string
-		if err := rows.Scan(&b.ID, &b.Name, &b.Host, &b.Port, &b.ClientID, &b.Username, &b.IsEnabled, &b.SortOrder, &b.AuthMode, &b.TLSEnabled, &b.TLSSkipVerify, &caCert, &clientCert); err != nil {
+		if err := rows.Scan(&b.ID, &b.Name, &b.Host, &b.Port, &b.ClientID, &b.Username, &b.IsEnabled, &b.SortOrder, &b.AuthMode, &b.TLSEnabled, &b.TLSSkipVerify, &caCert, &clientCert, &b.ProtocolVersion); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
@@ -43,6 +43,7 @@ func (h *BrokerHandler) ListBrokers(w http.ResponseWriter, r *http.Request) {
 		b.HasClientCert = clientCert != ""
 		if b.IsEnabled {
 			b.Status = h.registry.Status(b.ID)
+			b.NegotiatedVersion = h.registry.NegotiatedVersion(b.ID)
 			if b.Status == "ERROR" {
 				b.StatusError = h.registry.StatusError(b.ID)
 			}
@@ -59,19 +60,20 @@ func (h *BrokerHandler) ListBrokers(w http.ResponseWriter, r *http.Request) {
 // CreateBroker adds a new broker and connects it if is_enabled is true.
 func (h *BrokerHandler) CreateBroker(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name          string `json:"name"`
-		Host          string `json:"host"`
-		Port          string `json:"port"`
-		ClientID      string `json:"client_id"`
-		Username      string `json:"username"`
-		Password      string `json:"password"`
-		IsEnabled     *bool  `json:"is_enabled"`
-		AuthMode      string `json:"auth_mode"`
-		TLSEnabled    bool   `json:"tls_enabled"`
-		TLSSkipVerify bool   `json:"tls_skip_verify"`
-		CACert        string `json:"ca_cert"`
-		ClientCert    string `json:"client_cert"`
-		ClientKey     string `json:"client_key"`
+		Name            string `json:"name"`
+		Host            string `json:"host"`
+		Port            string `json:"port"`
+		ClientID        string `json:"client_id"`
+		Username        string `json:"username"`
+		Password        string `json:"password"`
+		IsEnabled       *bool  `json:"is_enabled"`
+		AuthMode        string `json:"auth_mode"`
+		TLSEnabled      bool   `json:"tls_enabled"`
+		TLSSkipVerify   bool   `json:"tls_skip_verify"`
+		CACert          string `json:"ca_cert"`
+		ClientCert      string `json:"client_cert"`
+		ClientKey       string `json:"client_key"`
+		ProtocolVersion string `json:"protocol_version"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
@@ -93,6 +95,11 @@ func (h *BrokerHandler) CreateBroker(w http.ResponseWriter, r *http.Request) {
 	if req.AuthMode == "" {
 		req.AuthMode = "none"
 	}
+	protocolVersion, ok := models.NormalizeProtocolVersion(req.ProtocolVersion)
+	if !ok {
+		http.Error(w, "invalid protocol_version (must be 'auto', '5.0', or '3.1.1')", http.StatusBadRequest)
+		return
+	}
 
 	isEnabled := true
 	if req.IsEnabled != nil {
@@ -103,27 +110,28 @@ func (h *BrokerHandler) CreateBroker(w http.ResponseWriter, r *http.Request) {
 	h.db.QueryRow(`SELECT COALESCE(MAX(sort_order), -1) FROM mqtt_brokers`).Scan(&maxOrder) //nolint
 
 	broker := models.MQTTBroker{
-		ID:            uuid.New().String(),
-		Name:          req.Name,
-		Host:          req.Host,
-		Port:          port,
-		ClientID:      req.ClientID,
-		Username:      req.Username,
-		Password:      req.Password,
-		IsEnabled:     isEnabled,
-		SortOrder:     maxOrder + 1,
-		AuthMode:      req.AuthMode,
-		TLSEnabled:    req.TLSEnabled,
-		TLSSkipVerify: req.TLSSkipVerify,
-		CACert:        req.CACert,
-		ClientCert:    req.ClientCert,
-		ClientKey:     req.ClientKey,
+		ID:              uuid.New().String(),
+		Name:            req.Name,
+		Host:            req.Host,
+		Port:            port,
+		ClientID:        req.ClientID,
+		Username:        req.Username,
+		Password:        req.Password,
+		IsEnabled:       isEnabled,
+		SortOrder:       maxOrder + 1,
+		ProtocolVersion: protocolVersion,
+		AuthMode:        req.AuthMode,
+		TLSEnabled:      req.TLSEnabled,
+		TLSSkipVerify:   req.TLSSkipVerify,
+		CACert:          req.CACert,
+		ClientCert:      req.ClientCert,
+		ClientKey:       req.ClientKey,
 	}
 
 	if _, err := h.db.Exec(
-		`INSERT INTO mqtt_brokers (id, name, host, port, client_id, username, password, is_enabled, sort_order, auth_mode, tls_enabled, tls_skip_verify, ca_cert, client_cert, client_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO mqtt_brokers (id, name, host, port, client_id, username, password, is_enabled, sort_order, auth_mode, tls_enabled, tls_skip_verify, ca_cert, client_cert, client_key, protocol_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		broker.ID, broker.Name, broker.Host, broker.Port, broker.ClientID, broker.Username, broker.Password, broker.IsEnabled, broker.SortOrder,
-		broker.AuthMode, broker.TLSEnabled, broker.TLSSkipVerify, broker.CACert, broker.ClientCert, broker.ClientKey,
+		broker.AuthMode, broker.TLSEnabled, broker.TLSSkipVerify, broker.CACert, broker.ClientCert, broker.ClientKey, broker.ProtocolVersion,
 	); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -139,6 +147,7 @@ func (h *BrokerHandler) CreateBroker(w http.ResponseWriter, r *http.Request) {
 			broker.StatusError = err.Error()
 		} else {
 			broker.Status = h.registry.Status(broker.ID)
+			broker.NegotiatedVersion = h.registry.NegotiatedVersion(broker.ID)
 		}
 		h.updateDefaultBroker()
 	} else {
@@ -155,29 +164,30 @@ func (h *BrokerHandler) UpdateBroker(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 
 	var req struct {
-		Name          *string `json:"name"`
-		Host          *string `json:"host"`
-		Port          *string `json:"port"`
-		ClientID      *string `json:"client_id"`
-		Username      *string `json:"username"`
-		Password      *string `json:"password"`
-		IsEnabled     *bool   `json:"is_enabled"`
-		SortOrder     *int    `json:"sort_order"`
-		AuthMode      *string `json:"auth_mode"`
-		TLSEnabled    *bool   `json:"tls_enabled"`
-		TLSSkipVerify *bool   `json:"tls_skip_verify"`
-		CACert        *string `json:"ca_cert"`
-		ClientCert    *string `json:"client_cert"`
-		ClientKey     *string `json:"client_key"`
+		Name            *string `json:"name"`
+		Host            *string `json:"host"`
+		Port            *string `json:"port"`
+		ClientID        *string `json:"client_id"`
+		Username        *string `json:"username"`
+		Password        *string `json:"password"`
+		IsEnabled       *bool   `json:"is_enabled"`
+		SortOrder       *int    `json:"sort_order"`
+		AuthMode        *string `json:"auth_mode"`
+		TLSEnabled      *bool   `json:"tls_enabled"`
+		TLSSkipVerify   *bool   `json:"tls_skip_verify"`
+		CACert          *string `json:"ca_cert"`
+		ClientCert      *string `json:"client_cert"`
+		ClientKey       *string `json:"client_key"`
+		ProtocolVersion *string `json:"protocol_version"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
 		return
 	}
 
-	row := h.db.QueryRow(`SELECT id, name, host, port, COALESCE(client_id,''), COALESCE(username,''), COALESCE(password,''), is_enabled, sort_order, COALESCE(auth_mode,'none'), tls_enabled, tls_skip_verify, COALESCE(ca_cert,''), COALESCE(client_cert,''), COALESCE(client_key,'') FROM mqtt_brokers WHERE id = ?`, id)
+	row := h.db.QueryRow(`SELECT id, name, host, port, COALESCE(client_id,''), COALESCE(username,''), COALESCE(password,''), is_enabled, sort_order, COALESCE(auth_mode,'none'), tls_enabled, tls_skip_verify, COALESCE(ca_cert,''), COALESCE(client_cert,''), COALESCE(client_key,''), COALESCE(protocol_version,'auto') FROM mqtt_brokers WHERE id = ?`, id)
 	var b models.MQTTBroker
-	if err := row.Scan(&b.ID, &b.Name, &b.Host, &b.Port, &b.ClientID, &b.Username, &b.Password, &b.IsEnabled, &b.SortOrder, &b.AuthMode, &b.TLSEnabled, &b.TLSSkipVerify, &b.CACert, &b.ClientCert, &b.ClientKey); err == sql.ErrNoRows {
+	if err := row.Scan(&b.ID, &b.Name, &b.Host, &b.Port, &b.ClientID, &b.Username, &b.Password, &b.IsEnabled, &b.SortOrder, &b.AuthMode, &b.TLSEnabled, &b.TLSSkipVerify, &b.CACert, &b.ClientCert, &b.ClientKey, &b.ProtocolVersion); err == sql.ErrNoRows {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	} else if err != nil {
@@ -225,6 +235,14 @@ func (h *BrokerHandler) UpdateBroker(w http.ResponseWriter, r *http.Request) {
 	if req.TLSSkipVerify != nil {
 		b.TLSSkipVerify = *req.TLSSkipVerify
 	}
+	if req.ProtocolVersion != nil {
+		pv, ok := models.NormalizeProtocolVersion(*req.ProtocolVersion)
+		if !ok {
+			http.Error(w, "invalid protocol_version (must be 'auto', '5.0', or '3.1.1')", http.StatusBadRequest)
+			return
+		}
+		b.ProtocolVersion = pv
+	}
 	// Only update cert fields if a non-empty value is sent (same pattern as password).
 	if req.CACert != nil && *req.CACert != "" {
 		b.CACert = *req.CACert
@@ -237,9 +255,9 @@ func (h *BrokerHandler) UpdateBroker(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if _, err := h.db.Exec(
-		`UPDATE mqtt_brokers SET name=?, host=?, port=?, client_id=?, username=?, password=?, is_enabled=?, sort_order=?, auth_mode=?, tls_enabled=?, tls_skip_verify=?, ca_cert=?, client_cert=?, client_key=? WHERE id=?`,
+		`UPDATE mqtt_brokers SET name=?, host=?, port=?, client_id=?, username=?, password=?, is_enabled=?, sort_order=?, auth_mode=?, tls_enabled=?, tls_skip_verify=?, ca_cert=?, client_cert=?, client_key=?, protocol_version=? WHERE id=?`,
 		b.Name, b.Host, b.Port, b.ClientID, b.Username, b.Password, b.IsEnabled, b.SortOrder,
-		b.AuthMode, b.TLSEnabled, b.TLSSkipVerify, b.CACert, b.ClientCert, b.ClientKey, id,
+		b.AuthMode, b.TLSEnabled, b.TLSSkipVerify, b.CACert, b.ClientCert, b.ClientKey, b.ProtocolVersion, id,
 	); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -255,6 +273,7 @@ func (h *BrokerHandler) UpdateBroker(w http.ResponseWriter, r *http.Request) {
 			b.StatusError = err.Error()
 		} else {
 			b.Status = h.registry.Status(b.ID)
+			b.NegotiatedVersion = h.registry.NegotiatedVersion(b.ID)
 		}
 	} else if wasEnabled && !b.IsEnabled {
 		h.registry.RemoveBroker(b.ID)
@@ -266,6 +285,7 @@ func (h *BrokerHandler) UpdateBroker(w http.ResponseWriter, r *http.Request) {
 			b.StatusError = err.Error()
 		} else {
 			b.Status = h.registry.Status(b.ID)
+			b.NegotiatedVersion = h.registry.NegotiatedVersion(b.ID)
 		}
 	}
 
@@ -299,7 +319,7 @@ func (h *BrokerHandler) DeleteBroker(w http.ResponseWriter, r *http.Request) {
 
 // GetBrokersStatus returns per-broker status for the header flyout.
 func (h *BrokerHandler) GetBrokersStatus(w http.ResponseWriter, r *http.Request) {
-	rows, err := h.db.Query(`SELECT id, name, is_enabled FROM mqtt_brokers ORDER BY sort_order ASC`)
+	rows, err := h.db.Query(`SELECT id, name, is_enabled, COALESCE(protocol_version,'auto') FROM mqtt_brokers ORDER BY sort_order ASC`)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -307,21 +327,24 @@ func (h *BrokerHandler) GetBrokersStatus(w http.ResponseWriter, r *http.Request)
 	defer rows.Close()
 
 	type brokerStatus struct {
-		ID          string `json:"id"`
-		Name        string `json:"name"`
-		IsEnabled   bool   `json:"is_enabled"`
-		Status      string `json:"status"`
-		StatusError string `json:"status_error,omitempty"`
+		ID                string `json:"id"`
+		Name              string `json:"name"`
+		IsEnabled         bool   `json:"is_enabled"`
+		Status            string `json:"status"`
+		StatusError       string `json:"status_error,omitempty"`
+		ProtocolVersion   string `json:"protocol_version"`
+		NegotiatedVersion string `json:"negotiated_version,omitempty"`
 	}
 	result := []brokerStatus{}
 	for rows.Next() {
 		var bs brokerStatus
-		if err := rows.Scan(&bs.ID, &bs.Name, &bs.IsEnabled); err != nil {
+		if err := rows.Scan(&bs.ID, &bs.Name, &bs.IsEnabled, &bs.ProtocolVersion); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		if bs.IsEnabled {
 			bs.Status = h.registry.Status(bs.ID)
+			bs.NegotiatedVersion = h.registry.NegotiatedVersion(bs.ID)
 			if bs.Status == "ERROR" {
 				bs.StatusError = h.registry.StatusError(bs.ID)
 			}

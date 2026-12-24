@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+
+	"mqtt-dashboard/models"
 )
 
 type PublishHandler struct {
@@ -19,12 +21,13 @@ func NewPublishHandler(db *sql.DB, registry BrokerRegistry) *PublishHandler {
 
 func (h *PublishHandler) Publish(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		BrokerID string `json:"broker_id"`
-		Topic    string `json:"topic"`
-		Payload  string `json:"payload"`
-		QoS      *int   `json:"qos"`
-		Retain   *bool  `json:"retain"`
-		PanelID  string `json:"panel_id"`
+		BrokerID   string                    `json:"broker_id"`
+		Topic      string                    `json:"topic"`
+		Payload    string                    `json:"payload"`
+		QoS        *int                      `json:"qos"`
+		Retain     *bool                     `json:"retain"`
+		PanelID    string                    `json:"panel_id"`
+		Properties *models.MessageProperties `json:"properties,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
@@ -49,6 +52,11 @@ func (h *PublishHandler) Publish(w http.ResponseWriter, r *http.Request) {
 	}
 	retain := req.Retain != nil && *req.Retain
 
+	if req.Properties != nil && req.Properties.PayloadFormat != nil && *req.Properties.PayloadFormat > 1 {
+		http.Error(w, "payload_format must be 0 (bytes) or 1 (utf-8)", http.StatusBadRequest)
+		return
+	}
+
 	brokerID := req.BrokerID
 	if brokerID == "" {
 		brokerID = h.registry.DefaultBrokerID()
@@ -58,7 +66,13 @@ func (h *PublishHandler) Publish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.registry.Publish(brokerID, req.Topic, qos, retain, []byte(req.Payload), req.PanelID); err != nil {
+	var err error
+	if !req.Properties.IsEmpty() {
+		err = h.registry.PublishWithProps(brokerID, req.Topic, qos, retain, []byte(req.Payload), req.PanelID, req.Properties)
+	} else {
+		err = h.registry.Publish(brokerID, req.Topic, qos, retain, []byte(req.Payload), req.PanelID)
+	}
+	if err != nil {
 		slog.Error("publish failed", "broker_id", brokerID, "topic", req.Topic, "err", err)
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return

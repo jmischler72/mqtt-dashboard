@@ -451,4 +451,47 @@ func TestGetHistory_Limit(t *testing.T) {
 	}
 }
 
+func TestGetHistory_IncludesMQTTv5Properties(t *testing.T) {
+	database := setupTestDB(t)
+	h := handlers.NewExplorerHandler(database)
+	r := newExplorerRouter(h)
+
+	database.Exec(
+		`INSERT INTO mqtt_history (broker_id, topic, payload, properties_json) VALUES (?, ?, ?, ?)`,
+		"b1", "devices/v5", `{"v":1}`, `{"content_type":"application/json","message_expiry":30,"user_properties":[{"key":"env","value":"prod"}]}`,
+	)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/explorer/history?broker_id=b1&topic=devices/v5", nil)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	var records []struct {
+		Topic      string `json:"topic"`
+		Properties *struct {
+			ContentType    string `json:"content_type"`
+			MessageExpiry  *int   `json:"message_expiry"`
+			UserProperties []struct {
+				Key   string `json:"key"`
+				Value string `json:"value"`
+			} `json:"user_properties"`
+		} `json:"properties"`
+	}
+	decodeJSON(t, rec.Body, &records)
+	if len(records) != 1 || records[0].Properties == nil {
+		t.Fatalf("expected 1 record with properties, got %+v", records)
+	}
+	if records[0].Properties.ContentType != "application/json" {
+		t.Errorf("content_type = %q, want application/json", records[0].Properties.ContentType)
+	}
+	if records[0].Properties.MessageExpiry == nil || *records[0].Properties.MessageExpiry != 30 {
+		t.Errorf("message_expiry = %v, want 30", records[0].Properties.MessageExpiry)
+	}
+	if len(records[0].Properties.UserProperties) != 1 || records[0].Properties.UserProperties[0].Key != "env" {
+		t.Errorf("user_properties = %+v", records[0].Properties.UserProperties)
+	}
+}
+
 

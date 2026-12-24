@@ -97,6 +97,10 @@ export default function ExplorerPage() {
     return brokerStatuses[0]?.id ?? "";
   }, [brokerStatuses]);
   const effectiveBrokerId = selectedBrokerId || autoSelectedBrokerId;
+  const effectiveBrokerStatus = useMemo(
+    () => brokerStatuses.find((b) => b.id === effectiveBrokerId),
+    [brokerStatuses, effectiveBrokerId],
+  );
 
   // Load topic tree when broker changes
   useEffect(() => {
@@ -584,6 +588,7 @@ export default function ExplorerPage() {
                 <ExplorerPublishPanel
                   brokerId={effectiveBrokerId}
                   selectedTopic={selectedTopic}
+                  brokerVersion={effectiveBrokerStatus?.negotiated_version}
                 />
               </div>
             </>

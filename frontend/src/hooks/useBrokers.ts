@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 
+export type MQTTProtocolVersion = "auto" | "5.0" | "3.1.1";
+
 export interface BrokerStatus {
   id: string;
   name: string;
   is_enabled: boolean;
   status: string;
   status_error?: string;
+  protocol_version?: MQTTProtocolVersion;
+  negotiated_version?: string;
 }
 
 export interface Broker {
@@ -19,6 +23,9 @@ export interface Broker {
   is_enabled: boolean;
   sort_order: number;
   status?: string;
+  // Protocol version ("auto" | "5.0" | "3.1.1") and negotiated runtime version ("5.0" | "3.1.1")
+  protocol_version?: MQTTProtocolVersion;
+  negotiated_version?: string;
   // Authentication
   auth_mode: string; // "none" | "password" | "certificate"
   // TLS

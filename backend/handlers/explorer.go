@@ -86,10 +86,11 @@ func (h *ExplorerHandler) GetHistory(w http.ResponseWriter, r *http.Request) {
 		}
 		rows, err = h.db.Query(
 			`SELECT id, broker_id, topic, payload, timestamp, qos, retained,
-			        source_panel_id, source_panel_title, source_dashboard_id
+			        source_panel_id, source_panel_title, source_dashboard_id, properties_json
 			 FROM (
 			     SELECT h.id, h.broker_id, h.topic, COALESCE(h.payload, '') AS payload, h.timestamp, h.qos, h.retained,
-			            COALESCE(h.source_panel_id, '') AS source_panel_id, COALESCE(p.title, '') AS source_panel_title, COALESCE(p.dashboard_id, '') AS source_dashboard_id
+			            COALESCE(h.source_panel_id, '') AS source_panel_id, COALESCE(p.title, '') AS source_panel_title, COALESCE(p.dashboard_id, '') AS source_dashboard_id,
+			            COALESCE(h.properties_json, '') AS properties_json
 			     FROM mqtt_history h
 			     LEFT JOIN dashboard_layouts p ON h.source_panel_id = p.id
 			     WHERE h.broker_id = ? AND (h.topic = ? OR h.topic LIKE ?) AND h.timestamp > DATETIME('now', '-' || ? || ' hours')
@@ -101,10 +102,11 @@ func (h *ExplorerHandler) GetHistory(w http.ResponseWriter, r *http.Request) {
 	} else {
 		rows, err = h.db.Query(
 			`SELECT id, broker_id, topic, payload, timestamp, qos, retained,
-			        source_panel_id, source_panel_title, source_dashboard_id
+			        source_panel_id, source_panel_title, source_dashboard_id, properties_json
 			 FROM (
 			     SELECT h.id, h.broker_id, h.topic, COALESCE(h.payload, '') AS payload, h.timestamp, h.qos, h.retained,
-			            COALESCE(h.source_panel_id, '') AS source_panel_id, COALESCE(p.title, '') AS source_panel_title, COALESCE(p.dashboard_id, '') AS source_dashboard_id
+			            COALESCE(h.source_panel_id, '') AS source_panel_id, COALESCE(p.title, '') AS source_panel_title, COALESCE(p.dashboard_id, '') AS source_dashboard_id,
+			            COALESCE(h.properties_json, '') AS properties_json
 			     FROM mqtt_history h
 			     LEFT JOIN dashboard_layouts p ON h.source_panel_id = p.id
 			     WHERE h.broker_id = ? AND h.topic = ? AND h.timestamp > DATETIME('now', '-' || ? || ' hours')
@@ -123,11 +125,18 @@ func (h *ExplorerHandler) GetHistory(w http.ResponseWriter, r *http.Request) {
 	records := []models.MQTTHistoryRecord{}
 	for rows.Next() {
 		var rec models.MQTTHistoryRecord
-		if err := rows.Scan(&rec.ID, &rec.BrokerID, &rec.Topic, &rec.Payload, &rec.Timestamp, &rec.QoS, &rec.Retained, &rec.SourcePanelID, &rec.SourcePanelTitle, &rec.SourceDashboardID); err != nil {
+		var propsJSON string
+		if err := rows.Scan(&rec.ID, &rec.BrokerID, &rec.Topic, &rec.Payload, &rec.Timestamp, &rec.QoS, &rec.Retained, &rec.SourcePanelID, &rec.SourcePanelTitle, &rec.SourceDashboardID, &propsJSON); err != nil {
 			continue
 		}
 		if mqttutil.HasWildcard(topic) && !mqttutil.TopicMatches(topic, rec.Topic) {
 			continue
+		}
+		if propsJSON != "" {
+			var props models.MessageProperties
+			if err := json.Unmarshal([]byte(propsJSON), &props); err == nil && !props.IsEmpty() {
+				rec.Properties = &props
+			}
 		}
 		records = append(records, rec)
 	}

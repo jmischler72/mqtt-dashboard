@@ -2,6 +2,7 @@ package mqtt
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -104,6 +105,7 @@ type historyRecord struct {
 	qos           byte
 	retained      bool
 	sourcePanelID string
+	props         *models.MessageProperties
 }
 
 const historyQueueSize = 1024
@@ -190,7 +192,7 @@ func (r *BrokerRegistry) AddBroker(broker models.MQTTBroker) error {
 	// Subscribe '#' for history capture. MQTTManager prevents overlapping MQTT
 	// subscriptions, so this is safe alongside specific panel topic subscriptions.
 	brokerID := broker.ID
-	mgr.Subscribe("#", func(topic string, payload []byte, qos byte, retained bool, sourcePanelID string) { //nolint
+	mgr.Subscribe("#", func(topic string, payload []byte, qos byte, retained bool, sourcePanelID string, props *models.MessageProperties) { //nolint
 		if retained {
 			r.markRetained(brokerID, topic, len(payload) > 0)
 			if sourcePanelID != "" {
@@ -200,29 +202,32 @@ func (r *BrokerRegistry) AddBroker(broker models.MQTTBroker) error {
 		if sourcePanelID == "" && retained {
 			sourcePanelID = r.GetRetainedPanel(brokerID, topic)
 		}
-		r.writeHistory(brokerID, topic, payload, qos, retained, sourcePanelID)
+		r.writeHistoryWithProps(brokerID, topic, payload, qos, retained, sourcePanelID, props)
 	})
 	// '$SYS/*' is not matched by '#', so subscribe explicitly for broker stats
 	// and history capture.
-	mgr.Subscribe("$SYS/#", func(topic string, payload []byte, qos byte, _ bool, _ string) { //nolint
+	mgr.Subscribe("$SYS/#", func(topic string, payload []byte, qos byte, _ bool, _ string, props *models.MessageProperties) { //nolint
 		r.parseSysStats(brokerID, topic, payload)
-		r.writeHistory(brokerID, topic, payload, qos, false, "")
+		r.writeHistoryWithProps(brokerID, topic, payload, qos, false, "", props)
 	})
 	return err
 }
 
 // writeHistory persists an incoming MQTT message to mqtt_history.
 func (r *BrokerRegistry) writeHistory(brokerID, topic string, payload []byte, qos byte, retained bool, sourcePanelID ...string) {
+	var panelID string
+	if len(sourcePanelID) > 0 {
+		panelID = sourcePanelID[0]
+	}
+	r.writeHistoryWithProps(brokerID, topic, payload, qos, retained, panelID, nil)
+}
+
+func (r *BrokerRegistry) writeHistoryWithProps(brokerID, topic string, payload []byte, qos byte, retained bool, panelID string, props *models.MessageProperties) {
 	if r.db == nil {
 		return
 	}
 	if strings.HasPrefix(topic, "$SYS/") && !r.saveSysTopics.Load() {
 		return
-	}
-
-	var panelID string
-	if len(sourcePanelID) > 0 {
-		panelID = sourcePanelID[0]
 	}
 
 	rec := historyRecord{
@@ -232,6 +237,7 @@ func (r *BrokerRegistry) writeHistory(brokerID, topic string, payload []byte, qo
 		qos:           qos,
 		retained:      retained,
 		sourcePanelID: panelID,
+		props:         props,
 	}
 
 	r.historyMu.RLock()
@@ -255,9 +261,15 @@ func (r *BrokerRegistry) writeHistory(brokerID, topic string, payload []byte, qo
 }
 
 func (r *BrokerRegistry) insertHistoryRecord(rec historyRecord) {
+	var propsJSON any
+	if !rec.props.IsEmpty() {
+		if b, err := json.Marshal(rec.props); err == nil {
+			propsJSON = string(b)
+		}
+	}
 	if _, err := r.db.Exec(
-		`INSERT INTO mqtt_history (broker_id, topic, payload, qos, retained, source_panel_id) VALUES (?, ?, ?, ?, ?, ?)`,
-		rec.brokerID, rec.topic, rec.payload, rec.qos, rec.retained, rec.sourcePanelID); err != nil {
+		`INSERT INTO mqtt_history (broker_id, topic, payload, qos, retained, source_panel_id, properties_json) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		rec.brokerID, rec.topic, rec.payload, rec.qos, rec.retained, rec.sourcePanelID, propsJSON); err != nil {
 		slog.Error("write history failed", "broker_id", rec.brokerID, "topic", rec.topic, "err", err)
 	}
 }
@@ -342,6 +354,14 @@ func (r *BrokerRegistry) StatusError(id string) string {
 	return ""
 }
 
+// NegotiatedVersion returns the active MQTT protocol version ("5.0" or "3.1.1") for a broker, or empty string if disconnected.
+func (r *BrokerRegistry) NegotiatedVersion(id string) string {
+	if mgr, ok := r.GetClient(id); ok {
+		return mgr.NegotiatedVersion()
+	}
+	return ""
+}
+
 // AllStatuses returns a map of brokerID → status for all registered clients.
 func (r *BrokerRegistry) AllStatuses() map[string]string {
 	r.mu.RLock()
@@ -355,15 +375,20 @@ func (r *BrokerRegistry) AllStatuses() map[string]string {
 
 // Publish sends a message to a topic on the specified broker.
 func (r *BrokerRegistry) Publish(brokerID, topic string, qos byte, retain bool, payload []byte, panelID ...string) error {
-	mgr, ok := r.GetClient(brokerID)
-	if !ok {
-		return fmt.Errorf("broker %q not found", brokerID)
-	}
 	pid := ""
 	if len(panelID) > 0 {
 		pid = panelID[0]
 	}
-	if err := mgr.Publish(topic, qos, retain, payload, pid); err != nil {
+	return r.PublishWithProps(brokerID, topic, qos, retain, payload, pid, nil)
+}
+
+// PublishWithProps sends a message with optional MQTT v5 properties to a topic on the specified broker.
+func (r *BrokerRegistry) PublishWithProps(brokerID, topic string, qos byte, retain bool, payload []byte, panelID string, props *models.MessageProperties) error {
+	mgr, ok := r.GetClient(brokerID)
+	if !ok {
+		return fmt.Errorf("broker %q not found", brokerID)
+	}
+	if err := mgr.PublishWithProps(topic, qos, retain, payload, panelID, props); err != nil {
 		return err
 	}
 	// Track retained state for our own publishes so the WS hub can stamp the
@@ -372,7 +397,7 @@ func (r *BrokerRegistry) Publish(brokerID, topic string, qos byte, retain bool, 
 	if retain {
 		r.markRetained(brokerID, topic, len(payload) > 0)
 		if len(payload) > 0 {
-			r.MarkRetainedPanel(brokerID, topic, pid)
+			r.MarkRetainedPanel(brokerID, topic, panelID)
 		}
 	}
 	return nil

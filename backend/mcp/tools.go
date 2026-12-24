@@ -92,6 +92,11 @@ func (s *Server) toolDefinitions() []toolDef {
 						"type":        "string",
 						"description": "Optional PEM-encoded client private key (for auth_mode 'certificate').",
 					},
+					"protocol_version": map[string]any{
+						"type":        "string",
+						"enum":        []string{"auto", "5.0", "3.1.1"},
+						"description": "MQTT protocol version mode: 'auto' (MQTT 5.0 with v3.1.1 fallback, default), '5.0', or '3.1.1'.",
+					},
 				},
 				"required": []string{"name", "host"},
 			},
@@ -394,7 +399,7 @@ func (s *Server) resolveDefaultBrokerID(requested string) string {
 }
 
 func (s *Server) toolListBrokers() (any, error) {
-	rows, err := s.db.Query(`SELECT id, name, host, port, COALESCE(client_id, ''), COALESCE(username, ''), is_enabled, sort_order, COALESCE(auth_mode, 'none'), tls_enabled FROM mqtt_brokers ORDER BY sort_order ASC`)
+	rows, err := s.db.Query(`SELECT id, name, host, port, COALESCE(client_id, ''), COALESCE(username, ''), is_enabled, sort_order, COALESCE(auth_mode, 'none'), tls_enabled, COALESCE(protocol_version, 'auto') FROM mqtt_brokers ORDER BY sort_order ASC`)
 	if err != nil {
 		return nil, err
 	}
@@ -403,12 +408,13 @@ func (s *Server) toolListBrokers() (any, error) {
 	var brokers []models.MQTTBroker
 	for rows.Next() {
 		var b models.MQTTBroker
-		if err := rows.Scan(&b.ID, &b.Name, &b.Host, &b.Port, &b.ClientID, &b.Username, &b.IsEnabled, &b.SortOrder, &b.AuthMode, &b.TLSEnabled); err != nil {
+		if err := rows.Scan(&b.ID, &b.Name, &b.Host, &b.Port, &b.ClientID, &b.Username, &b.IsEnabled, &b.SortOrder, &b.AuthMode, &b.TLSEnabled, &b.ProtocolVersion); err != nil {
 			return nil, err
 		}
 		if s.registry != nil {
 			b.Status = s.registry.Status(b.ID)
 			b.StatusError = s.registry.StatusError(b.ID)
+			b.NegotiatedVersion = s.registry.NegotiatedVersion(b.ID)
 		}
 		brokers = append(brokers, b)
 	}
@@ -423,19 +429,20 @@ func (s *Server) toolListBrokers() (any, error) {
 
 func (s *Server) toolCreateBroker(rawArgs json.RawMessage) (any, error) {
 	var args struct {
-		Name          string `json:"name"`
-		Host          string `json:"host"`
-		Port          *int   `json:"port"`
-		ClientID      string `json:"client_id"`
-		Username      string `json:"username"`
-		Password      string `json:"password"`
-		IsEnabled     *bool  `json:"is_enabled"`
-		AuthMode      string `json:"auth_mode"`
-		TLSEnabled    bool   `json:"tls_enabled"`
-		TLSSkipVerify bool   `json:"tls_skip_verify"`
-		CACert        string `json:"ca_cert"`
-		ClientCert    string `json:"client_cert"`
-		ClientKey     string `json:"client_key"`
+		Name            string `json:"name"`
+		Host            string `json:"host"`
+		Port            *int   `json:"port"`
+		ClientID        string `json:"client_id"`
+		Username        string `json:"username"`
+		Password        string `json:"password"`
+		IsEnabled       *bool  `json:"is_enabled"`
+		AuthMode        string `json:"auth_mode"`
+		TLSEnabled      bool   `json:"tls_enabled"`
+		TLSSkipVerify   bool   `json:"tls_skip_verify"`
+		CACert          string `json:"ca_cert"`
+		ClientCert      string `json:"client_cert"`
+		ClientKey       string `json:"client_key"`
+		ProtocolVersion string `json:"protocol_version"`
 	}
 	if err := json.Unmarshal(rawArgs, &args); err != nil {
 		return nil, fmt.Errorf("invalid arguments: %w", err)
@@ -482,31 +489,37 @@ func (s *Server) toolCreateBroker(rawArgs json.RawMessage) (any, error) {
 		return nil, fmt.Errorf("invalid auth_mode %q (must be 'none', 'password', or 'certificate')", authMode)
 	}
 
+	protocolVersion, ok := models.NormalizeProtocolVersion(strings.TrimSpace(args.ProtocolVersion))
+	if !ok {
+		return nil, fmt.Errorf("invalid protocol_version %q (must be 'auto', '5.0', or '3.1.1')", args.ProtocolVersion)
+	}
+
 	var maxOrder int
 	_ = s.db.QueryRow(`SELECT COALESCE(MAX(sort_order), -1) FROM mqtt_brokers`).Scan(&maxOrder)
 
 	broker := models.MQTTBroker{
-		ID:            uuid.New().String(),
-		Name:          name,
-		Host:          host,
-		Port:          port,
-		ClientID:      strings.TrimSpace(args.ClientID),
-		Username:      args.Username,
-		Password:      args.Password,
-		IsEnabled:     isEnabled,
-		SortOrder:     maxOrder + 1,
-		AuthMode:      authMode,
-		TLSEnabled:    args.TLSEnabled,
-		TLSSkipVerify: args.TLSSkipVerify,
-		CACert:        args.CACert,
-		ClientCert:    args.ClientCert,
-		ClientKey:     args.ClientKey,
+		ID:              uuid.New().String(),
+		Name:            name,
+		Host:            host,
+		Port:            port,
+		ClientID:        strings.TrimSpace(args.ClientID),
+		Username:        args.Username,
+		Password:        args.Password,
+		IsEnabled:       isEnabled,
+		SortOrder:       maxOrder + 1,
+		ProtocolVersion: protocolVersion,
+		AuthMode:        authMode,
+		TLSEnabled:      args.TLSEnabled,
+		TLSSkipVerify:   args.TLSSkipVerify,
+		CACert:          args.CACert,
+		ClientCert:      args.ClientCert,
+		ClientKey:       args.ClientKey,
 	}
 
 	if _, err := s.db.Exec(
-		`INSERT INTO mqtt_brokers (id, name, host, port, client_id, username, password, is_enabled, sort_order, auth_mode, tls_enabled, tls_skip_verify, ca_cert, client_cert, client_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO mqtt_brokers (id, name, host, port, client_id, username, password, is_enabled, sort_order, auth_mode, tls_enabled, tls_skip_verify, ca_cert, client_cert, client_key, protocol_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		broker.ID, broker.Name, broker.Host, broker.Port, broker.ClientID, broker.Username, broker.Password, broker.IsEnabled, broker.SortOrder,
-		broker.AuthMode, broker.TLSEnabled, broker.TLSSkipVerify, broker.CACert, broker.ClientCert, broker.ClientKey,
+		broker.AuthMode, broker.TLSEnabled, broker.TLSSkipVerify, broker.CACert, broker.ClientCert, broker.ClientKey, broker.ProtocolVersion,
 	); err != nil {
 		return nil, fmt.Errorf("create broker failed: %w", err)
 	}
@@ -522,6 +535,7 @@ func (s *Server) toolCreateBroker(rawArgs json.RawMessage) (any, error) {
 				broker.StatusError = err.Error()
 			} else {
 				broker.Status = s.registry.Status(broker.ID)
+				broker.NegotiatedVersion = s.registry.NegotiatedVersion(broker.ID)
 			}
 			var defaultID string
 			_ = s.db.QueryRow(`SELECT id FROM mqtt_brokers WHERE is_enabled = 1 ORDER BY sort_order ASC LIMIT 1`).Scan(&defaultID)

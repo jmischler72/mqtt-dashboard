@@ -39,10 +39,18 @@ func (m *mockRegistry) SetDefault(id string)              { m.defaultID = id }
 func (m *mockRegistry) DefaultBrokerID() string           { return m.defaultID }
 func (m *mockRegistry) Status(string) string              { return "connected" }
 func (m *mockRegistry) StatusError(string) string         { return "" }
+func (m *mockRegistry) NegotiatedVersion(string) string   { return models.ProtocolV5 }
 func (m *mockRegistry) GetStats(string) *models.BrokerStats {
 	return nil
 }
-func (m *mockRegistry) Publish(brokerID, topic string, _ byte, _ bool, payload []byte, _ ...string) error {
+func (m *mockRegistry) Publish(brokerID, topic string, qos byte, retain bool, payload []byte, panelID ...string) error {
+	pid := ""
+	if len(panelID) > 0 {
+		pid = panelID[0]
+	}
+	return m.PublishWithProps(brokerID, topic, qos, retain, payload, pid, nil)
+}
+func (m *mockRegistry) PublishWithProps(brokerID, topic string, _ byte, _ bool, payload []byte, _ string, _ *models.MessageProperties) error {
 	m.published = append(m.published, struct {
 		brokerID string
 		topic    string

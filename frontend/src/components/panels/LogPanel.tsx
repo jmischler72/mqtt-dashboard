@@ -6,10 +6,17 @@ import {
   useRef,
   useState,
 } from "react";
-import { MdListAlt } from "react-icons/md";
+import {
+  MdAccessTime,
+  MdCheck,
+  MdContentCopy,
+  MdExpandLess,
+  MdExpandMore,
+  MdListAlt,
+} from "react-icons/md";
 import { RiExternalLinkLine } from "react-icons/ri";
 import { Link } from "react-router-dom";
-import { api } from "../../api/client";
+import { api, type MessageProperties } from "../../api/client";
 import type { BrokerStatus } from "../../hooks/useBrokers";
 import { useWebSocket } from "../../hooks/useWebSocket";
 import {
@@ -37,6 +44,7 @@ interface LogMessage {
   sourcePanelId?: string;
   sourcePanelTitle?: string;
   sourceDashboardId?: string;
+  properties?: MessageProperties;
 }
 
 export type LogDateFormat = "time" | "full";
@@ -271,12 +279,61 @@ function normalizeTimestamp(value: string | undefined): string {
   return parsed.toISOString();
 }
 
+function hasMessageProperties(props?: MessageProperties): boolean {
+  if (!props) return false;
+  return Boolean(
+    props.content_type ||
+      props.payload_format !== undefined ||
+      props.message_expiry !== undefined ||
+      props.response_topic ||
+      props.correlation_data ||
+      (props.user_properties && props.user_properties.length > 0),
+  );
+}
+
+function isJsonContentType(contentType?: string): boolean {
+  if (!contentType) return false;
+  const base = contentType.split(";")[0].trim().toLowerCase();
+  return base === "application/json" || base.endsWith("+json");
+}
+
+function shortContentTypeLabel(contentType: string): string {
+  const base = contentType.split(";")[0].trim().toLowerCase();
+  if (base === "application/json" || base.endsWith("+json")) return "JSON";
+  if (base === "text/plain") return "TEXT";
+  if (base === "application/octet-stream") return "BIN";
+  const slash = base.indexOf("/");
+  return slash >= 0 ? base.slice(slash + 1).toUpperCase() : base.toUpperCase();
+}
+
+function formatTtlSeconds(seconds: number): string {
+  if (seconds <= 0) return "expired";
+  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 3600) {
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    return s > 0 ? `${m}m ${s}s` : `${m}m`;
+  }
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  return m > 0 ? `${h}h ${m}m` : `${h}h`;
+}
+
+function tryFormatJson(payload: string): string | null {
+  try {
+    return JSON.stringify(JSON.parse(payload), null, 2);
+  } catch {
+    return null;
+  }
+}
+
 interface LogMessageItemProps {
   message: LogMessage;
   dateFormat: LogDateFormat;
   showSource: boolean;
   showQos: boolean;
   showRetained: boolean;
+  nowMs: number;
 }
 
 const LogMessageItem = memo(function LogMessageItem({
@@ -285,14 +342,59 @@ const LogMessageItem = memo(function LogMessageItem({
   showSource,
   showQos,
   showRetained,
+  nowMs,
 }: LogMessageItemProps) {
+  const [expanded, setExpanded] = useState(false);
+  const [copiedPayload, setCopiedPayload] = useState(false);
+
   const timestampStr = useMemo(
     () => formatTimestamp(new Date(m.receivedAt), dateFormat),
     [m.receivedAt, dateFormat],
   );
 
+  const props = m.properties;
+  const hasProps = hasMessageProperties(props);
+  const headerCount = props?.user_properties?.length ?? 0;
+  const isJson = isJsonContentType(props?.content_type);
+
+  const remainingTtl = useMemo(() => {
+    if (props?.message_expiry === undefined) return null;
+    const receivedMs = new Date(m.receivedAt).getTime();
+    if (Number.isNaN(receivedMs)) return props.message_expiry;
+    const expiresAt = receivedMs + props.message_expiry * 1000;
+    return Math.ceil((expiresAt - nowMs) / 1000);
+  }, [props?.message_expiry, m.receivedAt, nowMs]);
+
+  const isExpired = remainingTtl !== null && remainingTtl <= 0;
+
+  const formattedJson = useMemo(() => {
+    if (!expanded) return null;
+    if (
+      !isJson &&
+      !m.payload.trim().startsWith("{") &&
+      !m.payload.trim().startsWith("[")
+    ) {
+      return null;
+    }
+    return tryFormatJson(m.payload);
+  }, [expanded, isJson, m.payload]);
+
+  const handleCopyJson = () => {
+    const text = formattedJson ?? m.payload;
+    navigator.clipboard?.writeText(text).then(() => {
+      setCopiedPayload(true);
+      setTimeout(() => setCopiedPayload(false), 1500);
+    });
+  };
+
+  const rowOpacity = isExpired
+    ? "opacity-40"
+    : m.historical
+      ? "opacity-50"
+      : "";
+
   return (
-    <div className={`leading-tight ${m.historical ? "opacity-50" : ""}`}>
+    <div className={`leading-tight ${rowOpacity}`}>
       <span className="text-neutral-content/70">[{timestampStr}]</span>{" "}
       <span className="text-accent">{m.topic}</span>
       {showSource && m.sourcePanelId && (
@@ -311,8 +413,131 @@ const LogMessageItem = memo(function LogMessageItem({
       )}
       {showRetained && m.retained && (
         <span className="badge badge-xs badge-warning ml-1">R</span>
+      )}
+      {props?.content_type && (
+        <button
+          type="button"
+          onClick={() => setExpanded((e) => !e)}
+          className={`badge badge-xs ml-1 cursor-pointer align-middle ${
+            isJson ? "badge-accent badge-outline" : "badge-ghost"
+          }`}
+          title={`Content-Type: ${props.content_type}`}
+        >
+          {shortContentTypeLabel(props.content_type)}
+        </button>
+      )}
+      {remainingTtl !== null && (
+        <span
+          className={`badge badge-xs ml-1 gap-0.5 align-middle ${
+            isExpired ? "badge-ghost line-through" : "badge-ghost"
+          }`}
+          title={`Message Expiry Interval: ${props?.message_expiry}s`}
+        >
+          <MdAccessTime className="w-2.5 h-2.5" />
+          {formatTtlSeconds(remainingTtl)}
+        </span>
+      )}
+      {hasProps && (
+        <button
+          type="button"
+          onClick={() => setExpanded((e) => !e)}
+          className="badge badge-xs badge-info badge-outline hover:badge-info ml-1 gap-0.5 cursor-pointer align-middle"
+          title="Inspect MQTT v5 properties & headers"
+        >
+          <span>{headerCount > 0 ? `${headerCount} hdr` : "v5"}</span>
+          {expanded ? (
+            <MdExpandLess className="w-3 h-3" />
+          ) : (
+            <MdExpandMore className="w-3 h-3" />
+          )}
+        </button>
       )}{" "}
-      <span>{m.payload}</span>
+      <span className={isJson ? "text-info/90" : ""}>{m.payload}</span>
+      {expanded && props && (
+        <div className="mt-1 mb-1.5 ml-3 p-2 rounded bg-base-300/15 border border-neutral-content/15 text-[11px] space-y-2">
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            {props.content_type && (
+              <div>
+                <span className="text-neutral-content/50">Content-Type: </span>
+                <span className="text-accent">{props.content_type}</span>
+              </div>
+            )}
+            {props.payload_format !== undefined && (
+              <div>
+                <span className="text-neutral-content/50">Format: </span>
+                <span>{props.payload_format === 1 ? "UTF-8" : "Binary"}</span>
+              </div>
+            )}
+            {props.message_expiry !== undefined && (
+              <div>
+                <span className="text-neutral-content/50">Expiry: </span>
+                <span>
+                  {props.message_expiry}s
+                  {remainingTtl !== null &&
+                    ` (${remainingTtl > 0 ? `${formatTtlSeconds(remainingTtl)} left` : "expired"})`}
+                </span>
+              </div>
+            )}
+            {props.response_topic && (
+              <div>
+                <span className="text-neutral-content/50">
+                  Response Topic:{" "}
+                </span>
+                <span className="text-accent">{props.response_topic}</span>
+              </div>
+            )}
+            {props.correlation_data && (
+              <div>
+                <span className="text-neutral-content/50">Correlation: </span>
+                <span>{props.correlation_data}</span>
+              </div>
+            )}
+          </div>
+
+          {props.user_properties && props.user_properties.length > 0 && (
+            <div>
+              <div className="text-[10px] uppercase tracking-wider text-neutral-content/50 mb-0.5">
+                User Properties
+              </div>
+              <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 bg-neutral/40 rounded px-2 py-1">
+                {props.user_properties.map((up, idx) => (
+                  <div key={`${up.key}-${idx}`} className="contents">
+                    <span className="text-info font-semibold">{up.key}</span>
+                    <span className="text-neutral-content/90 break-all">
+                      {up.value}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {formattedJson && (
+            <div>
+              <div className="flex items-center justify-between mb-0.5">
+                <span className="text-[10px] uppercase tracking-wider text-neutral-content/50">
+                  Formatted JSON
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyJson}
+                  className="btn btn-ghost btn-xs btn-square h-5 w-5 min-h-0 text-neutral-content/70 hover:text-neutral-content"
+                  title="Copy JSON"
+                >
+                  {copiedPayload ? (
+                    <MdCheck className="w-3 h-3 text-success" />
+                  ) : (
+                    <MdContentCopy className="w-3 h-3" />
+                  )}
+                </button>
+              </div>
+              <pre className="bg-neutral/50 rounded p-2 overflow-x-auto text-[11px] leading-snug text-neutral-content/90">
+                {formattedJson}
+              </pre>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 });
@@ -326,6 +551,7 @@ interface LogPanelProps {
 export default function LogPanel({ panelId, brokerId, config }: LogPanelProps) {
   const [messages, setMessages] = useState<LogMessage[]>([]);
   const [paused, setPaused] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const logContainerRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
   const maxMessages = config.maxMessages ?? 200;
@@ -334,6 +560,17 @@ export default function LogPanel({ panelId, brokerId, config }: LogPanelProps) {
   const showRetained = config.showRetained ?? false;
   const showSource = config.showSource ?? true;
   const pausedRef = useRef(paused);
+
+  const hasExpiringMessages = useMemo(
+    () => messages.some((m) => m.properties?.message_expiry !== undefined),
+    [messages],
+  );
+
+  useEffect(() => {
+    if (!hasExpiringMessages) return;
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [hasExpiringMessages]);
 
   useEffect(() => {
     pausedRef.current = paused;
@@ -359,6 +596,7 @@ export default function LogPanel({ panelId, brokerId, config }: LogPanelProps) {
           source_panel_id?: string;
           source_panel_title?: string;
           source_dashboard_id?: string;
+          properties?: MessageProperties;
         };
         const entry: LogMessage = {
           receivedAt: normalizeTimestamp(msg.timestamp),
@@ -369,6 +607,7 @@ export default function LogPanel({ panelId, brokerId, config }: LogPanelProps) {
           sourcePanelId: msg.source_panel_id,
           sourcePanelTitle: msg.source_panel_title,
           sourceDashboardId: msg.source_dashboard_id,
+          properties: msg.properties,
         };
         setMessages((prev) => {
           // Overlapping subscription filters (e.g. "foo/bar" and "foo/#") can
@@ -434,6 +673,7 @@ export default function LogPanel({ panelId, brokerId, config }: LogPanelProps) {
           sourcePanelId: r.source_panel_id,
           sourcePanelTitle: r.source_panel_title,
           sourceDashboardId: r.source_dashboard_id,
+          properties: r.properties,
         }));
       // Merge history with already-received live messages to prevent flicker.
       setMessages((prev) => {
@@ -509,6 +749,7 @@ export default function LogPanel({ panelId, brokerId, config }: LogPanelProps) {
             showSource={showSource}
             showQos={showQos}
             showRetained={showRetained}
+            nowMs={nowMs}
           />
         ))}
       </div>

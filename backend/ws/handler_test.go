@@ -47,7 +47,7 @@ func (m *externalMockBrokerSub) emit(brokerID, topic, payload string) {
 	h := m.handlers[brokerID+":"+topic]
 	m.mu.Unlock()
 	if h != nil {
-		h(topic, []byte(payload), 1, false, "")
+		h(topic, []byte(payload), 1, false, "", nil)
 	}
 }
 

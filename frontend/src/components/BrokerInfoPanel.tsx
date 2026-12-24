@@ -19,6 +19,8 @@ interface BrokerStats {
 interface BrokerInfoPanelProps {
   brokerId: string;
   isConnected: boolean;
+  protocolVersion?: string;
+  negotiatedVersion?: string;
 }
 
 // Format uptime from seconds to human-readable format
@@ -55,6 +57,8 @@ function formatNumber(num: number): string {
 export const BrokerInfoPanel: React.FC<BrokerInfoPanelProps> = ({
   brokerId,
   isConnected,
+  protocolVersion,
+  negotiatedVersion,
 }) => {
   const [stats, setStats] = useState<BrokerStats | null>(null);
   const [loading, setLoading] = useState(false);
@@ -150,6 +154,21 @@ export const BrokerInfoPanel: React.FC<BrokerInfoPanelProps> = ({
             <MdRefresh className="text-sm" />
           </button>
         </div>
+
+        {/* Protocol Row */}
+        {negotiatedVersion && (
+          <div className="flex justify-between items-center border-b border-base-300 pb-2">
+            <span className="text-sm font-medium">Protocol:</span>
+            <span className="text-sm font-mono">
+              MQTT {negotiatedVersion}
+              {protocolVersion === "auto" && negotiatedVersion === "3.1.1" && (
+                <span className="text-xs text-base-content/50 font-sans ml-1">
+                  (fallback)
+                </span>
+              )}
+            </span>
+          </div>
+        )}
 
         {/* Version Row */}
         {stats.version && (

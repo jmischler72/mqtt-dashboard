@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { MdInput } from "react-icons/md";
-import { api } from "../../api/client";
+import { api, type MessageProperties } from "../../api/client";
 import type { BrokerStatus } from "../../hooks/useBrokers";
 import {
   BrokerTopicCard,
@@ -144,6 +144,7 @@ interface InputPanelProps {
   config: InputConfig;
   overrideTopic?: string;
   overrideBrokerId?: string;
+  properties?: MessageProperties;
 }
 
 export default function InputPanel({
@@ -152,6 +153,7 @@ export default function InputPanel({
   config,
   overrideTopic,
   overrideBrokerId,
+  properties,
 }: InputPanelProps) {
   const [value, setValue] = useState("");
   const [loading, setLoading] = useState(false);
@@ -194,6 +196,7 @@ export default function InputPanel({
             qos,
             retain,
             ...(panelId ? { panel_id: panelId } : {}),
+            ...(properties ? { properties } : {}),
           }),
         ),
       );

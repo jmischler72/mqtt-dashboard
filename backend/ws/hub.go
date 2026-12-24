@@ -8,21 +8,23 @@ import (
 	"sync"
 	"time"
 
+	"mqtt-dashboard/models"
 	mqttclient "mqtt-dashboard/mqtt"
 )
 
 // WSMessage is sent over WebSocket to clients.
 type WSMessage struct {
-	PanelID           string `json:"panel_id,omitempty"`
-	SourcePanelID     string `json:"source_panel_id,omitempty"`
-	SourcePanelTitle  string `json:"source_panel_title,omitempty"`
-	SourceDashboardID string `json:"source_dashboard_id,omitempty"`
-	BrokerID          string `json:"broker_id"`
-	Topic             string `json:"topic"`
-	Payload           string `json:"payload"`
-	Timestamp         string `json:"timestamp"`
-	QoS               int    `json:"qos"`
-	Retained          bool   `json:"retained"`
+	PanelID           string                    `json:"panel_id,omitempty"`
+	SourcePanelID     string                    `json:"source_panel_id,omitempty"`
+	SourcePanelTitle  string                    `json:"source_panel_title,omitempty"`
+	SourceDashboardID string                    `json:"source_dashboard_id,omitempty"`
+	BrokerID          string                    `json:"broker_id"`
+	Topic             string                    `json:"topic"`
+	Payload           string                    `json:"payload"`
+	Timestamp         string                    `json:"timestamp"`
+	QoS               int                       `json:"qos"`
+	Retained          bool                      `json:"retained"`
+	Properties        *models.MessageProperties `json:"properties,omitempty"`
 }
 
 // SubscribeRequest is the message a client sends to subscribe to or unsubscribe from topics on a broker.
@@ -291,7 +293,7 @@ func (h *Hub) ClearPanelMetaCache() {
 }
 
 func (h *Hub) buildMQTTHandler(brokerID, topic string) mqttclient.MessageHandler {
-	return func(msgTopic string, payload []byte, qos byte, retained bool, sourcePanelID string) {
+	return func(msgTopic string, payload []byte, qos byte, retained bool, sourcePanelID string, props *models.MessageProperties) {
 		key := brokerTopic{brokerID, topic}
 		h.mu.RLock()
 		clientIDs := make([]string, 0, len(h.topicClients[key]))
@@ -330,6 +332,7 @@ func (h *Hub) buildMQTTHandler(brokerID, topic string) mqttclient.MessageHandler
 			SourcePanelID:     sourcePanelID,
 			SourcePanelTitle:  sourceTitle,
 			SourceDashboardID: sourceDashboard,
+			Properties:        props,
 		}
 		for _, c := range clients {
 			c.Send(msg)

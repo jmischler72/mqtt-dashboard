@@ -92,7 +92,7 @@ func (m *mockBrokerClient) injectMessage(brokerID, topic string, payload string)
 	m.mu.Unlock()
 
 	for _, h := range handlers {
-		h(topic, []byte(payload), 0, false, "")
+		h(topic, []byte(payload), 0, false, "", nil)
 	}
 }
 
